@@ -3,12 +3,12 @@ import { useState } from "react";
 const KEY = "nlwc-theme"; // same key as @nlwc/ui/theme.js, so the choice carries between surfaces
 
 const read = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const current = () => document.documentElement.getAttribute("data-theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const current = () => document.documentElement.getAttribute("data-theme") ?? "light";
 
 /** Apply the saved choice before first paint, so there is no flash of the wrong theme. */
 export function applySavedTheme() {
   const saved = read();
-  if (saved) document.documentElement.setAttribute("data-theme", saved);
+  document.documentElement.setAttribute("data-theme", saved ?? "light");
 }
 
 export function ThemeToggle() {
