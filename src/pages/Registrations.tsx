@@ -235,7 +235,7 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
       )}
 
       <div className="sensitive" aria-live="polite">
-        <div className="row between"><b>Health &amp; care</b><span className="lock">🔒 Restricted: visible to Medical/Welfare</span></div>
+        <div className="row between"><b>Health &amp; care</b><span className="lock">🔒 Restricted: visible to Medical/Welfare and Super Admin</span></div>
 
         {health ? (
           <>
@@ -250,7 +250,7 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
             <button className="btn btn-secondary btn-sm" onClick={hide}>Hide now</button>
           </>
         ) : !canReveal ? (
-          <p className="sm muted">{row.hasHealthFlags === null ? "Your role cannot see health information." : row.hasHealthFlags ? "Something was declared. Only Medical/Welfare can open the details." : "Nothing was declared."}</p>
+          <p className="sm muted">{row.hasHealthFlags === null ? "Your role cannot see health information." : row.hasHealthFlags ? "Something was declared. Only Medical/Welfare or a Super Admin can open the details." : "Nothing was declared."}</p>
         ) : asking ? (
           <form className="stack-3" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) void reveal(); }}>
             <div className="field"><label htmlFor="reveal-reason">Why are you opening this record?</label>

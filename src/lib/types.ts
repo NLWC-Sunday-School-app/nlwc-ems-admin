@@ -172,11 +172,15 @@ export type StaffRegistrationDetail = {
   history: { from: RegistrationState | null; to: RegistrationState; actor: string | null; reason: string | null; at: string }[];
 };
 
+export type Gender = "Male" | "Female";
+export type AgeGenderCount = { mode: ParticipationMode; age: number; gender: Gender | null; count: number };
+
 export type StaffDashboard = {
   total: number;
   byState: Partial<Record<RegistrationState, number>>;
   byMode: Partial<Record<ParticipationMode, number>>;
   byAgeBand: Record<string, number>;
+  byAgeAndGender: AgeGenderCount[];
   needsAction: number;
   staleDrafts: number;
 };

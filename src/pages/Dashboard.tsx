@@ -1,10 +1,10 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api } from "../lib/api";
 import { CAPABILITY_LABEL, MODE_LABEL, STAGES, STAGE_LABEL, formatDateRange, stageBadge } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
+import type { AgeGenderCount, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
 import { Empty, Forbidden } from "../components/ui";
 
 const COUNTED: { state: RegistrationState; label: string; hint: string }[] = [
@@ -117,7 +117,54 @@ function Counts({ counts }: { counts: UseQueryResult<StaffDashboard> }) {
           </div>
         </div>
       )}
+      {d && <AgesByGender rows={d.byAgeAndGender ?? []} />}
       <p className="xs muted" style={{ marginTop: "var(--space-3)" }}>Cancelled, rejected and expired registrations are left out of the attendance and age counts.</p>
     </>
+  );
+}
+
+/** Everyone 17 or older shares one row: the table is for counting children by age. */
+const ADULT_FROM = 17;
+type AgeView = ParticipationMode | "All";
+const AGE_VIEWS: { key: AgeView; label: string }[] = [
+  { key: "Camp", label: "Campers" }, { key: "Day", label: "Walk-in (day)" }, { key: "Online", label: "Online" }, { key: "All", label: "Everyone" },
+];
+
+function AgesByGender({ rows }: { rows: AgeGenderCount[] }) {
+  const [view, setView] = useState<AgeView>("Camp");
+  const shown = rows.filter((r) => view === "All" || r.mode === view);
+  const byAge = new Map<number, { male: number; female: number; unknown: number }>();
+  for (const r of shown) {
+    const age = Math.min(r.age, ADULT_FROM);
+    const cell = byAge.get(age) ?? { male: 0, female: 0, unknown: 0 };
+    if (r.gender === "Male") cell.male += r.count; else if (r.gender === "Female") cell.female += r.count; else cell.unknown += r.count;
+    byAge.set(age, cell);
+  }
+  const ages = [...byAge.keys()].sort((a, b) => a - b);
+  const total = { male: 0, female: 0, unknown: 0 };
+  for (const c of byAge.values()) { total.male += c.male; total.female += c.female; total.unknown += c.unknown; }
+  const showUnknown = total.unknown > 0;
+  const cells = (c: { male: number; female: number; unknown: number }) => (
+    <><td className="num">{c.male}</td><td className="num">{c.female}</td>{showUnknown && <td className="num">{c.unknown}</td>}<td className="num"><b>{c.male + c.female + c.unknown}</b></td></>
+  );
+
+  return (
+    <div className="card" style={{ marginTop: "var(--space-4)" }}>
+      <div className="card-h"><h3>Ages and gender</h3></div>
+      <div className="tabs" role="tablist" aria-label="Who to count">
+        {AGE_VIEWS.map((v) => (
+          <a key={v.key} role="tab" href={`#ages-${v.key}`} className={view === v.key ? "on" : ""} aria-selected={view === v.key}
+            onClick={(e) => { e.preventDefault(); setView(v.key); }}>{v.label}</a>))}
+      </div>
+      {ages.length === 0 ? <p className="muted sm" style={{ marginTop: "var(--space-3)" }}>Nobody to count here yet.</p> : (
+        <div className="tbl-wrap" style={{ marginTop: "var(--space-3)" }}><table>
+          <thead><tr><th>Age at the event</th><th className="num">Male</th><th className="num">Female</th>{showUnknown && <th className="num">Not given</th>}<th className="num">Total</th></tr></thead>
+          <tbody>
+            {ages.map((a) => <tr key={a}><td>{a >= ADULT_FROM ? `${ADULT_FROM} and over` : a}</td>{cells(byAge.get(a)!)}</tr>)}
+            <tr><td><b>All ages</b></td>{cells(total)}</tr>
+          </tbody>
+        </table></div>
+      )}
+    </div>
   );
 }
