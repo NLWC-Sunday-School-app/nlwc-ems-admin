@@ -9,9 +9,7 @@ import { Empty, Forbidden } from "../components/ui";
 
 const COUNTED: { state: RegistrationState; label: string; hint: string }[] = [
   { state: "Draft", label: "Drafts", hint: "Started, not submitted" },
-  { state: "Submitted", label: "Submitted", hint: "Waiting on payment or review" },
   { state: "Confirmed", label: "Confirmed", hint: "Complete" },
-  { state: "NeedsAction", label: "Needs action", hint: "Waiting on the family" },
   { state: "Cancelled", label: "Cancelled", hint: "Slot released" },
 ];
 
@@ -87,7 +85,7 @@ function Counts({ counts }: { counts: UseQueryResult<StaffDashboard> }) {
   const value = (n: number | undefined) => (counts.isLoading ? "…" : counts.isError ? "—" : n ?? 0);
   return (
     <>
-      <div className="grid g4" aria-label="Registrations by state">
+      <div className="grid g3" aria-label="Registrations by state">
         {COUNTED.map((c) => (
           <div className="kpi" key={c.state}>
             <div className="l">{c.label}</div>
