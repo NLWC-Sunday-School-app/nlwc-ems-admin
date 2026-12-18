@@ -9,7 +9,7 @@ import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog 
 const PAGE = 25;
 const LEVEL_ORDER: Record<string, string[]> = {
   pricing: ["draft", "approve"], money: ["view", "edit"], health: ["flags", "view", "full"], custody: ["scan", "act", "view"],
-  config: ["view", "edit"], registrations: ["view", "edit"], people: ["view", "edit"], staff: ["view", "edit"], audit: ["view"], communications: ["view", "edit"],
+  config: ["view", "edit"], registrations: ["view", "edit"], people: ["view", "edit", "merge"], staff: ["view", "edit"], audit: ["view"], communications: ["view", "edit"],
 };
 
 /** "Level ● ● ○" style cell text: the highest level a role holds on a resource. */

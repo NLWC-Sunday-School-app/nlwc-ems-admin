@@ -55,8 +55,8 @@ export function Switch({ on, label, disabled, onToggle }: { on: boolean; label: 
 }
 
 /** Every dangerous action asks why. The reason goes to the API and the audit log. */
-export function ReasonDialog({ title, description, confirmLabel, danger, open, busy, error, onCancel, onConfirm, children }: {
-  title: string; description?: ReactNode; confirmLabel: string; danger?: boolean; open: boolean; busy?: boolean; error?: unknown;
+export function ReasonDialog({ title, description, confirmLabel, danger, wide, open, busy, error, onCancel, onConfirm, children }: {
+  title: string; description?: ReactNode; confirmLabel: string; danger?: boolean; wide?: boolean; open: boolean; busy?: boolean; error?: unknown;
   onCancel: () => void; onConfirm: (reason: string) => void; children?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -76,7 +76,7 @@ export function ReasonDialog({ title, description, confirmLabel, danger, open, b
   };
 
   return (
-    <dialog ref={ref} className="dlg" aria-labelledby={`${uid}-title`} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
+    <dialog ref={ref} className="dlg" style={wide ? { width: "min(760px, calc(100% - 32px))" } : undefined} aria-labelledby={`${uid}-title`} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
       <form onSubmit={submit} className="stack-4" style={{ display: "grid", gap: "var(--space-4)" }}>
         <h2 id={`${uid}-title`}>{title}</h2>
         {description && <div className="sm muted">{description}</div>}

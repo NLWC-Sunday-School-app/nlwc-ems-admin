@@ -224,7 +224,10 @@ export type PersonDetail = {
   gender: string | null;
   relations: { relation: "Spouse" | "Guardian" | "Dependant"; personId: string; name: string }[];
   registrations: { id: string; reference: string; editionName: string; state: RegistrationState; mode: ParticipationMode }[];
+  /** Set when this record was merged into another; the record is then empty and inactive. */
+  mergedInto: { personId: string; name: string } | null;
 };
+export type MergeResult = { survivorPersonId: string; moved: Record<string, number> };
 export type DuplicatePair = { a: PersonSummary; b: PersonSummary };
 
 export type CampDecisionKind = "Approved" | "Waitlisted" | "Declined";

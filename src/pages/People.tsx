@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../lib/api";
 import { MODE_LABEL, STATE_BADGE } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { DuplicatePair, Pager, PersonDetail, PersonSummary } from "../lib/types";
+import type { DuplicatePair, MergeResult, Pager, PersonDetail, PersonSummary } from "../lib/types";
 import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog } from "../components/ui";
 
 const PAGE = 25;
@@ -20,12 +20,14 @@ export function PeoplePage() {
   const { can } = useSession();
   const canView = can("people:view", false);
   const canEdit = can("people:edit", false);
+  const canMerge = can("people:merge", false);
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const search = useDebounced(text.trim());
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<DuplicatePair | null>(null);
+  const [merging, setMerging] = useState<DuplicatePair | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -59,7 +61,7 @@ export function PeoplePage() {
       {pairs.length > 0 && (
         <div className="card" style={{ marginBottom: "var(--space-4)" }}>
           <div className="card-h"><h3>Possible duplicates</h3><span className="badge b-warn">{pairs.length}</span></div>
-          <p className="sm muted">Same date of birth and family name, and a matching first name. Nothing is merged automatically: if they are different people, say so and the pair stops appearing.</p>
+          <p className="sm muted">Same date of birth and family name, and a matching first name. Nothing is merged automatically: if they are different people, say so and the pair stops appearing.{canMerge && " If they are the same person, merge them into one record."}</p>
           <ul className="stack-3" style={{ listStyle: "none", padding: 0, margin: "var(--space-3) 0 0" }}>
             {pairs.map((p) => (
               <li key={`${p.a.id}-${p.b.id}`} className="row between" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
@@ -68,7 +70,10 @@ export function PeoplePage() {
                   <button className="link-btn" onClick={() => setOpenId(p.b.id)}>{p.b.givenName} {p.b.familyName}</button>
                   <span className="muted"> · born {p.a.dateOfBirth}</span>
                 </span>
-                {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => { setError(null); setDismissing(p); }}>Not the same person…</button>}
+                <span className="row" style={{ gap: "var(--space-2)" }}>
+                  {canMerge && <button className="btn btn-secondary btn-sm" onClick={() => setMerging(p)}>Same person…</button>}
+                  {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => { setError(null); setDismissing(p); }}>Not the same person…</button>}
+                </span>
               </li>))}
           </ul>
         </div>
@@ -94,6 +99,8 @@ export function PeoplePage() {
         <PagerBar page={page} max={PAGE} count={list.data?.count ?? 0} onPage={setPage} />
       </div>
 
+      {merging && <MergeDialog key={`${merging.a.id}-${merging.b.id}`} pair={merging} onClose={() => setMerging(null)}
+        onMerged={(survivorId) => { setMerging(null); setOpenId(survivorId); }} />}
       {openId && <PersonDrawer key={openId} id={openId} canEdit={canEdit} onOpen={setOpenId} onClose={() => setOpenId(null)} />}
       <ReasonDialog open={!!dismissing} title="Not the same person?" confirmLabel="Mark as different" busy={busy} error={error}
         onCancel={() => setDismissing(null)} onConfirm={(r) => void dismiss(r)}
@@ -143,6 +150,10 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
       <div className="row between"><h2 id="person-h">{d ? `${d.person.givenName} ${d.person.familyName}` : "Person"}</h2><button className="btn btn-secondary btn-sm" onClick={onClose} autoFocus>Close</button></div>
       {detail.error ? <ErrorAlert error={detail.error} /> : !d ? <Loading what="Loading person" /> : (
         <div className="stack-4" style={{ marginTop: "var(--space-4)" }}>
+          {d.mergedInto && (
+            <div className="alert info" role="status">
+              This record was merged into <button className="link-btn" onClick={() => onOpen(d.mergedInto!.personId)}>{d.mergedInto.name}</button>. Everything it held is on that record now.
+            </div>)}
           <dl className="kv">
             <dt>Born</dt><dd>{d.person.dateOfBirth ?? "—"}</dd>
             <dt>Gender</dt><dd>{d.gender ?? "—"}</dd>
@@ -152,7 +163,7 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
             {d.relations.length === 0 ? <p className="sm muted">No relatives on record.</p> : (
               <ul className="sm" style={{ margin: 0, paddingLeft: "1.1rem" }}>{d.relations.map((r) => (
                 <li key={`${r.relation}-${r.personId}`}><span className="muted">{r.relation}: </span><button className="link-btn" onClick={() => onOpen(r.personId)}>{r.name}</button></li>))}</ul>)}
-            {canEdit && (spouse
+            {canEdit && !d.mergedInto && (spouse
               ? <p style={{ marginTop: "var(--space-2)" }}><button className="btn btn-secondary btn-sm" onClick={() => { setError(null); setMode("unpair"); }}>Remove spouse link…</button></p>
               : <p style={{ marginTop: "var(--space-2)" }}><button className="btn btn-secondary btn-sm" onClick={() => { setError(null); setMode("pair"); }}>Pair with a spouse…</button></p>)}
           </section>
@@ -180,5 +191,66 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
         )}
       </ReasonDialog>
     </aside>
+  );
+}
+
+/** Side by side, so staff can see what each record holds before choosing the one to keep. */
+function MergeDialog({ pair, onClose, onMerged }: { pair: DuplicatePair; onClose: () => void; onMerged: (survivorId: string) => void }) {
+  const qc = useQueryClient();
+  const a = useQuery({ queryKey: ["person", pair.a.id], queryFn: () => api.get<PersonDetail>(`admin/person/${pair.a.id}`) });
+  const b = useQuery({ queryKey: ["person", pair.b.id], queryFn: () => api.get<PersonDetail>(`admin/person/${pair.b.id}`) });
+  // The record with more registrations is the likelier one to keep; staff can switch.
+  const [keepId, setKeepId] = useState(pair.b.registrations > pair.a.registrations ? pair.b.id : pair.a.id);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const keep = keepId === pair.a.id ? pair.a : pair.b;
+  const drop = keepId === pair.a.id ? pair.b : pair.a;
+
+  const merge = async (reason: string) => {
+    setBusy(true); setError(null);
+    try {
+      const result = await api.post<MergeResult>("admin/person/duplicates/merge", { survivorPersonId: keep.id, mergedPersonId: drop.id, reason });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["people"] }), qc.invalidateQueries({ queryKey: ["people-duplicates"] }),
+        qc.invalidateQueries({ queryKey: ["person", keep.id] }), qc.invalidateQueries({ queryKey: ["person", drop.id] }),
+      ]);
+      onMerged(result.survivorPersonId);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+
+  const column = (s: PersonSummary, q: typeof a) => {
+    const d = q.data;
+    const kept = s.id === keepId;
+    return (
+      <label key={s.id} className="card" style={{ cursor: "pointer", outline: kept ? "2px solid var(--primary)" : undefined, margin: 0 }}>
+        <span className="row" style={{ gap: "var(--space-2)" }}>
+          <input type="radio" name="merge-keep" checked={kept} onChange={() => setKeepId(s.id)} />
+          <b>{s.givenName} {s.familyName}</b>
+          <span className={`badge ${kept ? "b-ok" : "b-warn"}`}>{kept ? "Keep" : "Merge into the other"}</span>
+        </span>
+        {q.error ? <ErrorAlert error={q.error} /> : !d ? <Loading what="Loading" /> : (
+          <dl className="kv sm" style={{ marginTop: "var(--space-2)" }}>
+            <dt>Born</dt><dd>{d.person.dateOfBirth ?? "—"}</dd>
+            <dt>Gender</dt><dd>{d.gender ?? "—"}</dd>
+            <dt>Location</dt><dd>{where(d.person)}</dd>
+            <dt>Family</dt><dd>{d.relations.length ? d.relations.map((r) => `${r.relation}: ${r.name}`).join("; ") : "—"}</dd>
+            <dt>Registrations</dt><dd>{d.registrations.length ? d.registrations.map((r) => `${r.reference} (${r.editionName}, ${r.state})`).join("; ") : "None"}</dd>
+          </dl>)}
+      </label>
+    );
+  };
+
+  return (
+    <ReasonDialog open wide title="Merge into one record" confirmLabel={`Merge into ${keep.givenName} ${keep.familyName}`} danger busy={busy} error={error}
+      onCancel={onClose} onConfirm={(r) => void merge(r)}
+      description={<>Pick the record to keep. Everything recorded against the other one moves to it: registrations, consents, check-ins,
+        family links and any sign-in. The other record is kept only as a pointer. A merge can't be undone here, so check both columns first.</>}>
+      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="sr">Which record to keep</legend>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "var(--space-3)" }}>
+          {column(pair.a, a)}{column(pair.b, b)}
+        </div>
+      </fieldset>
+    </ReasonDialog>
   );
 }
