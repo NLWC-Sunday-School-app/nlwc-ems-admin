@@ -91,9 +91,10 @@ export function RegistrationsPage() {
           <Empty title="No registrations">{filtered ? "Nothing matches these filters." : "Nobody has started a registration for this edition yet."}</Empty>
         ) : (
           <div className="tbl-wrap"><table>
-            <thead><tr><th>Reference</th><th>Person</th><th>Registrant</th><th>Mode</th><th>Age band</th><th>State</th><th>Permissions</th>{showFlags && <th>Health</th>}<th>Started</th></tr></thead>
-            <tbody>{rows.map((r) => (
+            <thead><tr><th className="num">S/N</th><th>Reference</th><th>Person</th><th>Registrant</th><th>Mode</th><th>Age band</th><th>State</th><th>Permissions</th>{showFlags && <th>Health</th>}<th>Started</th></tr></thead>
+            <tbody>{rows.map((r, i) => (
               <tr key={r.id} className="clickable" tabIndex={0} onClick={() => setOpen(r)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(r); } }} aria-label={`Open ${r.givenName} ${r.familyName}, ${r.reference}`}>
+                <td className="num muted">{page * PAGE + i + 1}</td>
                 <td className="mono">{r.reference}</td>
                 <td><b>{r.givenName} {r.familyName}</b></td>
                 <td>{r.registrantName ?? <span className="muted">—</span>}</td>

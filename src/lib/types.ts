@@ -228,7 +228,8 @@ export type CampQueueItem = {
   state: RegistrationState; guardianConsentGiven: boolean; hasHealthFlags: boolean | null;
   decision: CampDecisionKind | null; decisionReason: string | null; decidedAt: string | null;
 };
-export type CampQueue = { capacity: number | null; approved: number; rows: CampQueueItem[] };
+/** One page of the camp queue. `approved` and `count` cover the whole queue, not just this page. */
+export type CampQueue = { capacity: number | null; approved: number; page: number; max: number; count: number; rows: CampQueueItem[] };
 
 /** The registration desk: an adult and their family as the desk sees them for one edition. `reference` is a live registration, if any. */
 export type DeskFamily = {

@@ -62,10 +62,11 @@ export function UsersPage() {
           <Empty title="No users found">{search ? "Nobody matches that name or email." : staffOnly ? "No account holds an active role." : "Nobody has signed up yet."}</Empty>
         ) : (
           <div className="tbl-wrap"><table>
-            <thead><tr><th>Name</th><th>Email</th><th>Sign-in</th><th>Roles</th><th>Status</th><th>Last seen</th><th>Joined</th></tr></thead>
-            <tbody>{rows.map((a) => (
+            <thead><tr><th className="num">S/N</th><th>Name</th><th>Email</th><th>Sign-in</th><th>Roles</th><th>Status</th><th>Last seen</th><th>Joined</th></tr></thead>
+            <tbody>{rows.map((a, i) => (
               <tr key={a.accountId} className="clickable" tabIndex={0} aria-label={`${a.givenName} ${a.familyName}: double-click or press Enter for details`}
                 onDoubleClick={() => setOpenId(a.accountId)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setOpenId(a.accountId); } }}>
+                <td className="num muted">{page * PAGE + i + 1}</td>
                 <td><b>{a.givenName} {a.familyName}</b></td>
                 <td className="mono sm">{a.email}</td>
                 <td className="sm">{signInMethods(a)}{a.mfaEnabled && <span className="badge b-info" style={{ marginLeft: 6 }} title="Authenticator app set up">MFA</span>}</td>

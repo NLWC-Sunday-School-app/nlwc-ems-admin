@@ -51,10 +51,11 @@ export function AuditPage() {
         </form>
         {q.error ? <div style={{ padding: "var(--space-4)" }}><ErrorAlert error={q.error} /></div> : q.isLoading ? <div style={{ padding: "var(--space-4)" }}><Loading what="Loading audit log" /></div> : rows.length === 0 ? <Empty title="No events" /> : (
           <div className="tbl-wrap"><table>
-            <thead><tr><th className="num">#</th><th>When</th><th>Action</th><th>What</th><th>Who</th><th>Reason</th><th><span className="sr">Detail</span></th></tr></thead>
-            <tbody>{rows.map((r) => (
+            <thead><tr><th className="num">S/N</th><th className="num">#</th><th>When</th><th>Action</th><th>What</th><th>Who</th><th>Reason</th><th><span className="sr">Detail</span></th></tr></thead>
+            <tbody>{rows.map((r, i) => (
               <Fragment key={r.seq}>
                 <tr>
+                  <td className="num muted">{page * PAGE + i + 1}</td>
                   <td className="num mono xs">{r.seq}</td>
                   <td className="xs">{formatDateTime(r.occurredAt)}</td>
                   <td><span className="mono xs">{r.action}</span></td>
@@ -63,7 +64,7 @@ export function AuditPage() {
                   <td className="xs">{r.reason ?? <span className="muted">—</span>}</td>
                   <td className="right"><button className="btn btn-ghost btn-sm" aria-expanded={openSeq === r.seq} onClick={() => setOpenSeq(openSeq === r.seq ? null : r.seq)}>{openSeq === r.seq ? "Hide" : "Detail"}</button></td>
                 </tr>
-                {openSeq === r.seq && <tr><td colSpan={7}><pre className="detail">{prettyDetail(r.detail)}</pre><div className="mono xs muted">hash {r.hash}</div></td></tr>}
+                {openSeq === r.seq && <tr><td colSpan={8}><pre className="detail">{prettyDetail(r.detail)}</pre><div className="mono xs muted">hash {r.hash}</div></td></tr>}
               </Fragment>))}</tbody></table></div>
         )}
         <PagerBar page={page} max={PAGE} count={q.data?.count ?? 0} onPage={setPage} />

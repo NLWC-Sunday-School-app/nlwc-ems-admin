@@ -85,10 +85,10 @@ export function PeoplePage() {
           <Empty title="No people found">{search ? "Nobody matches that name." : "Nobody has signed up yet."}</Empty>
         ) : (
           <div className="tbl-wrap"><table>
-            <thead><tr><th>Name</th><th>Born</th><th>Location</th><th>Registrations</th></tr></thead>
-            <tbody>{rows.map((p) => (
+            <thead><tr><th className="num">S/N</th><th>Name</th><th>Born</th><th>Location</th><th>Registrations</th></tr></thead>
+            <tbody>{rows.map((p, i) => (
               <tr key={p.id} className="clickable" tabIndex={0} onClick={() => setOpenId(p.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(p.id); } }} aria-label={`Open ${p.givenName} ${p.familyName}`}>
-                <td><b>{p.givenName} {p.familyName}</b></td><td>{p.dateOfBirth ?? "—"}</td><td>{where(p)}</td><td>{p.registrations}</td>
+                <td className="num muted">{page * PAGE + i + 1}</td><td><b>{p.givenName} {p.familyName}</b></td><td>{p.dateOfBirth ?? "—"}</td><td>{where(p)}</td><td>{p.registrations}</td>
               </tr>))}</tbody></table></div>
         )}
         <PagerBar page={page} max={PAGE} count={list.data?.count ?? 0} onPage={setPage} />

@@ -86,9 +86,10 @@ function Grants() {
         <div className="toolbar"><label className="row sm"><input type="checkbox" checked={activeOnly} onChange={(e) => { setActiveOnly(e.target.checked); setPage(0); }} /> Active grants only</label></div>
         {list.error ? <div style={{ padding: "var(--space-4)" }}><ErrorAlert error={list.error} /></div> : list.isLoading ? <div style={{ padding: "var(--space-4)" }}><Loading what="Loading grants" /></div> : (list.data?.data ?? []).length === 0 ? <Empty title="No grants" /> : (
           <div className="tbl-wrap"><table>
-            <thead><tr><th>Account</th><th>Role</th><th>Scope</th><th>Reason</th><th>Granted</th><th>Status</th><th><span className="sr">Actions</span></th></tr></thead>
-            <tbody>{list.data!.data.map((g) => (
+            <thead><tr><th className="num">S/N</th><th>Account</th><th>Role</th><th>Scope</th><th>Reason</th><th>Granted</th><th>Status</th><th><span className="sr">Actions</span></th></tr></thead>
+            <tbody>{list.data!.data.map((g, i) => (
               <tr key={g.id}>
+                <td className="num muted">{page * PAGE + i + 1}</td>
                 <td className="mono xs" title={g.accountId}>{shortId(g.accountId)}…</td>
                 <td><b>{g.role?.name ?? names.get(g.roleId) ?? shortId(g.roleId)}</b></td>
                 <td>{editionName(g.editionId)}</td>

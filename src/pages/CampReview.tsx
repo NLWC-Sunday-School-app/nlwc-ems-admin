@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useSession } from "../lib/session";
 import type { CampDecisionKind, CampQueue, CampQueueItem } from "../lib/types";
-import { Empty, ErrorAlert, Forbidden, Loading, ReasonDialog } from "../components/ui";
+import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog } from "../components/ui";
 
 const DECISION_BADGE: Record<CampDecisionKind, string> = { Approved: "b-ok", Waitlisted: "b-warn", Declined: "b-neutral" };
+const PAGE = 25;
 const VERB: Record<CampDecisionKind, string> = { Approved: "Approve", Waitlisted: "Waitlist", Declined: "Decline" };
 
 export function CampReviewPage() {
@@ -15,10 +16,13 @@ export function CampReviewPage() {
   const [pending, setPending] = useState<{ row: CampQueueItem; decision: CampDecisionKind } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [editionId]);
 
   const q = useQuery({
-    queryKey: ["camp", editionId], enabled: !!editionId && can("registrations:view"),
-    queryFn: () => api.get<CampQueue>("admin/camp", { editionId }),
+    queryKey: ["camp", editionId, page], enabled: !!editionId && can("registrations:view"),
+    queryFn: () => api.get<CampQueue>("admin/camp", { editionId, page, max: PAGE }),
+    placeholderData: (prev) => prev,
   });
 
   const head = <div className="page-h"><div><h1>Camp review</h1><p>A person decides. The system never approves fitness to camp or assigns a bed on its own.</p></div></div>;
@@ -53,13 +57,14 @@ export function CampReviewPage() {
           {data.capacity === null
             ? <div className="alert warn" style={{ marginBottom: "var(--space-4)" }}><div><b>Camp capacity is not set.</b>You can waitlist or decline, but approvals stay off until capacity is set under Event editions.</div></div>
             : <div className="alert info" style={{ marginBottom: "var(--space-4)" }}><div><b>{data.approved} of {data.capacity} places approved.</b>{full ? " Camp is full: new requests can only be waitlisted or declined." : ` ${data.capacity - data.approved} left.`}</div></div>}
-          {data.rows.length === 0 ? <Empty title="No camp requests">Nobody has asked for camp in this edition yet.</Empty> : (
+          {data.count === 0 ? <Empty title="No camp requests">Nobody has asked for camp in this edition yet.</Empty> : (
             <div className="card flush tbl-wrap"><table>
-              <thead><tr><th>Applicant</th><th>Age</th><th>Parent consent</th><th>Welfare flags</th><th>Decision</th>{canDecide && <th>Decide</th>}</tr></thead>
-              <tbody>{data.rows.map((r) => {
+              <thead><tr><th className="num">S/N</th><th>Applicant</th><th>Age</th><th>Parent consent</th><th>Welfare flags</th><th>Decision</th>{canDecide && <th>Decide</th>}</tr></thead>
+              <tbody>{data.rows.map((r, i) => {
                 const block = blockedReason(r);
                 return (
                   <tr key={r.registrationId}>
+                    <td className="num muted">{page * PAGE + i + 1}</td>
                     <td><b>{r.givenName} {r.familyName}</b><div className="xs muted mono">{r.reference}</div></td>
                     <td>{r.age ?? "—"}</td>
                     <td>{r.guardianConsentGiven ? <span className="badge b-ok">✓ Given</span> : <span className="badge b-warn">Missing</span>}</td>
@@ -71,7 +76,8 @@ export function CampReviewPage() {
                           title={k === "Approved" && block ? block : undefined} onClick={() => { setError(null); setPending({ row: r, decision: k }); }}>{VERB[k]}</button>))}
                     </span></td>}
                   </tr>);
-              })}</tbody></table></div>
+              })}</tbody></table>
+              <PagerBar page={page} max={PAGE} count={data.count} onPage={setPage} /></div>
           )}
         </>
       )}
