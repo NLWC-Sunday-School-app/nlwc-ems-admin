@@ -35,9 +35,11 @@ export function Pager({ page, max, count, onPage }: { page: number; max: number;
     <div className="row between sm" style={{ padding: "var(--space-3) var(--space-4)" }}>
       <span className="muted">{count === 0 ? "No rows" : `${page * max + 1}–${Math.min(count, (page + 1) * max)} of ${count}`}</span>
       <span className="row">
+        <button className="btn btn-secondary btn-sm" disabled={page <= 0} onClick={() => onPage(0)}>First</button>
         <button className="btn btn-secondary btn-sm" disabled={page <= 0} onClick={() => onPage(page - 1)}>Previous</button>
         <span aria-live="polite">Page {page + 1} of {pages}</span>
         <button className="btn btn-secondary btn-sm" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>Next</button>
+        <button className="btn btn-secondary btn-sm" disabled={page + 1 >= pages} onClick={() => onPage(pages - 1)}>Last</button>
       </span>
     </div>
   );

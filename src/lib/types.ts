@@ -112,6 +112,21 @@ export type StaffAccount = {
   roles: string[];
 };
 
+export type StaffAccountDetail = {
+  account: StaffAccount;
+  middleName: string | null;
+  dateOfBirth: string | null;
+  gender: "Male" | "Female" | null;
+  maritalStatus: string | null;
+  city: string | null;
+  country: string | null;
+  failedLogins: number;
+  mfaConfirmedAt: string | null;
+  contacts: { kind: "Email" | "Phone"; value: string; verifiedAt: string | null }[];
+  grants: { id: string; role: string; editionName: string | null; reason: string; grantedByEmail: string | null; grantedAt: string; expiresAt: string | null; revokedAt: string | null }[];
+  sessions: { surface: "Web" | "Admin" | "Checkin"; startedAt: string; lastSeenAt: string; endedAt: string | null; active: boolean; mfaVerified: boolean }[];
+};
+
 export type RateRuleInput = {
   ageMin: number;
   ageMax: number | null;
