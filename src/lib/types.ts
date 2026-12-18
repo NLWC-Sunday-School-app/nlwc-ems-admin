@@ -144,6 +144,7 @@ export type StaffRegistration = {
   personId: string;
   givenName: string;
   familyName: string;
+  gender: Gender | null;
   state: RegistrationState;
   participationMode: ParticipationMode;
   ageBand: string | null;
@@ -238,7 +239,7 @@ export type CampQueue = { capacity: number | null; approved: number; page: numbe
 /** The registration desk: an adult and their family as the desk sees them for one edition. `reference` is a live registration, if any. */
 export type DeskFamily = {
   personId: string; givenName: string; familyName: string; dateOfBirth: string | null; hasEmail: boolean; reference: string | null;
-  dependants: { personId: string; givenName: string; familyName: string; dateOfBirth: string | null; relationship: string; reference: string | null }[];
+  dependants: { personId: string; givenName: string; familyName: string; dateOfBirth: string | null; gender: "Male" | "Female" | null; relationship: string; reference: string | null }[];
   emergencyContacts: { fullName: string; relationship: string }[];
 };
 export type DeskResult = {

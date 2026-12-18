@@ -80,7 +80,7 @@ function DeskFormView({ editionId, referenceDate, onDone }: { editionId: string;
   const reset = () => { setCreatingNew(false); setF(blankForm(editionId)); setErrors([]); setApiError(null); };
 
   const toggleDependant = (d: DeskFamily["dependants"][number], on: boolean) => setF((s) => ({
-    ...s, children: on ? [...s.children, existingChild(d.personId, `${d.givenName} ${d.familyName}`)] : s.children.filter((c) => c.personId !== d.personId),
+    ...s, children: on ? [...s.children, existingChild(d.personId, `${d.givenName} ${d.familyName}`, !d.gender)] : s.children.filter((c) => c.personId !== d.personId),
   }));
   const updateChild = (key: string, p: Partial<ChildDraft>) => setF((s) => ({ ...s, children: s.children.map((c) => (c.key === key ? { ...c, ...p } : c)) }));
 
@@ -221,10 +221,13 @@ function ChildCard({ child: c, index, referenceDate, onChange, onRemove }: {
         <Text id={`${id}-gn`} label="First name" value={c.givenName} onChange={(v) => onChange({ givenName: v })} />
         <Text id={`${id}-fn`} label="Family name" value={c.familyName} onChange={(v) => onChange({ familyName: v })} />
         <Text id={`${id}-dob`} label={`Date of birth${age !== null ? ` (${age} at the event)` : ""}`} type="date" value={c.dateOfBirth} onChange={(v) => onChange({ dateOfBirth: v })} />
-        <GenderSelect id={`${id}-g`} value={c.gender} onChange={(v) => onChange({ gender: v })} />
+        <GenderSelect id={`${id}-g`} required value={c.gender} onChange={(v) => onChange({ gender: v })} />
         <div className="field"><label htmlFor={`${id}-rel`}>The adult is their</label>
           <select id={`${id}-rel`} className="select" value={c.relationship} onChange={(e) => onChange({ relationship: e.target.value as GuardianRelationship })}>
             {(Object.keys(RELATIONSHIP_LABEL) as GuardianRelationship[]).map((r) => <option key={r} value={r}>{RELATIONSHIP_LABEL[r]}</option>)}</select></div>
+      </div>}
+      {c.personId && c.needsGender && <div className="form-grid">
+        <GenderSelect id={`${id}-g`} required value={c.gender} onChange={(v) => onChange({ gender: v })} hint="Not on file yet. Ask the adult." />
       </div>}
       <ModeSelect id={`${id}-m`} value={c.mode} onChange={(m) => onChange({ mode: m })} />
       {isPhysical(c.mode) && <HealthFields id={`${id}-h`} value={c.health} onChange={(h) => onChange({ health: h })} />}
@@ -279,11 +282,12 @@ function Text({ id, label, value, onChange, type = "text" }: { id: string; label
   return <div className="field"><label htmlFor={id}>{label}</label><input id={id} className="input" type={type} maxLength={254} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
 }
 
-function GenderSelect({ id, value, onChange }: { id: string; value: Gender | ""; onChange: (v: Gender | "") => void }) {
+/** `required` is for a child: every child is recorded as male or female. An adult's gender stays optional. */
+function GenderSelect({ id, value, onChange, required = false, hint }: { id: string; value: Gender | ""; onChange: (v: Gender | "") => void; required?: boolean; hint?: string }) {
   return (
-    <div className="field"><label htmlFor={id}>Gender</label>
-      <select id={id} className="select" value={value} onChange={(e) => onChange(e.target.value as Gender | "")}>
-        <option value="">Not given</option><option value="Female">Female</option><option value="Male">Male</option></select></div>
+    <div className="field"><label htmlFor={id}>Gender{hint && <span className="muted xs"> · {hint}</span>}</label>
+      <select id={id} className="select" required={required} value={value} onChange={(e) => onChange(e.target.value as Gender | "")}>
+        <option value="">{required ? "Choose…" : "Not given"}</option><option value="Female">Female</option><option value="Male">Male</option></select></div>
   );
 }
 

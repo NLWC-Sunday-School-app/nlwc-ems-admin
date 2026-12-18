@@ -17,13 +17,13 @@ describe("ageOn", () => {
 
 describe("buildDeskRequest", () => {
   it("builds a new adult with a new child and trims what was typed", () => {
-    const child = { ...newChild("Egwu"), givenName: "Tobi", dateOfBirth: "2017-05-01", health: { ...emptyHealth(), none: true }, media: "yes" as const };
+    const child = { ...newChild("Egwu"), givenName: "Tobi", dateOfBirth: "2017-05-01", gender: "Male" as const, health: { ...emptyHealth(), none: true }, media: "yes" as const };
     const { body, errors } = buildDeskRequest({ ...base(), children: [child] });
     expect(errors).toEqual([]);
     expect(body).toMatchObject({
       editionId: "ed-1", self: null, consentCapture: "Verbal", consentsGiven: true,
       contact: { givenName: "Chioma", familyName: "Egwu", email: "c@example.com", phone: null },
-      children: [{ personId: null, givenName: "Tobi", familyName: "Egwu", relationship: "Parent", participationMode: "Day", health: { none: true }, mediaConsent: true, collectors: [] }],
+      children: [{ personId: null, givenName: "Tobi", familyName: "Egwu", gender: "Male", relationship: "Parent", participationMode: "Day", health: { none: true }, mediaConsent: true, collectors: [] }],
     });
   });
 
@@ -41,11 +41,21 @@ describe("buildDeskRequest", () => {
     expect(errors).toEqual([
       "Enter the adult's first name, family name and date of birth.",
       "Tobi Egwu: enter the first name, family name, date of birth and relationship.",
+      "Tobi Egwu: select male or female.",
       "Tobi Egwu: answer the health questions.",
       "Tobi Egwu's pick-up persons: give each person's name, relationship and phone number.",
       "Say how the permissions were given (verbally or on paper).",
       "Confirm that the adult agreed to the permissions.",
     ]);
+  });
+
+  it("needs a gender for an existing child who has none on file, and sends it", () => {
+    const missing = existingChild("kid-1", "Tobi Obi", true);
+    const base1 = { ...base(), contactPersonId: "p-1", contactName: "Ada Obi" };
+    expect(buildDeskRequest({ ...base1, children: [{ ...missing, mode: "Online" }] }).errors).toEqual(["Tobi Obi: select male or female."]);
+    const { body, errors } = buildDeskRequest({ ...base1, children: [{ ...missing, mode: "Online", gender: "Female" }] });
+    expect(errors).toEqual([]);
+    expect(body).toMatchObject({ children: [{ personId: "kid-1", gender: "Female" }] });
   });
 
   it("needs someone attending, and a full health answer for day and camp", () => {

@@ -25,6 +25,8 @@ export type ChildDraft = {
   familyName: string;
   dateOfBirth: string;
   gender: Gender | "";
+  /** An existing child with no gender on file: the desk must fill it in. */
+  needsGender: boolean;
   relationship: GuardianRelationship | "";
   mode: ParticipationMode;
   health: HealthDraft;
@@ -56,11 +58,11 @@ export const isPhysical = (mode: ParticipationMode) => mode === "Day" || mode ==
 
 let seq = 0;
 export const newChild = (familyName = ""): ChildDraft => ({
-  key: `new-${++seq}`, personId: null, label: "", givenName: "", familyName, dateOfBirth: "", gender: "", relationship: "Parent",
+  key: `new-${++seq}`, personId: null, label: "", givenName: "", familyName, dateOfBirth: "", gender: "", needsGender: false, relationship: "Parent",
   mode: "Day", health: emptyHealth(), media: "", collectors: [],
 });
 
-export const existingChild = (personId: string, label: string): ChildDraft => ({ ...newChild(), key: personId, personId, label });
+export const existingChild = (personId: string, label: string, needsGender = false): ChildDraft => ({ ...newChild(), key: personId, personId, label, needsGender });
 
 /** Whole years on `on` (both ISO dates), the same convention as the API. Null when either date is missing or invalid. */
 export function ageOn(dob: string, on: string): number | null {
@@ -113,9 +115,10 @@ export function buildDeskRequest(f: DeskForm): { body: unknown; errors: string[]
     const who = c.personId ? c.label : `${c.givenName.trim()} ${c.familyName.trim()}`.trim() || "A new child";
     if (!c.personId && (!c.givenName.trim() || !c.familyName.trim() || !c.dateOfBirth || !c.relationship))
       errors.push(`${who}: enter the first name, family name, date of birth and relationship.`);
+    if ((!c.personId || c.needsGender) && !c.gender) errors.push(`${who}: select male or female.`);
     return {
       personId: c.personId,
-      ...(c.personId ? {} : { givenName: c.givenName.trim(), familyName: c.familyName.trim(), dateOfBirth: c.dateOfBirth || null, gender: c.gender || null, relationship: c.relationship || null }),
+      ...(c.personId ? (c.needsGender ? { gender: c.gender || null } : {}) : { givenName: c.givenName.trim(), familyName: c.familyName.trim(), dateOfBirth: c.dateOfBirth || null, gender: c.gender || null, relationship: c.relationship || null }),
       participationMode: c.mode,
       health: isPhysical(c.mode) ? healthBody(c.health, who, errors) : null,
       mediaConsent: c.media === "" ? null : c.media === "yes",
