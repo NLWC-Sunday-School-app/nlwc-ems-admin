@@ -241,3 +241,24 @@ export type DeskResult = {
   registrations: { registrationId: string; reference: string; personId: string; name: string; participationMode: ParticipationMode; state: RegistrationState; holdsPass: boolean }[];
   emailMessage: string | null;
 };
+
+/** Child check-in. For a camper, CheckedIn means at camp and CheckedOut means left camp. */
+export type CustodyStatus = "NotArrived" | "CheckedIn" | "CheckedOut" | "LatePickup";
+export type CollectorSource = "Guardian" | "PickupPerson" | "Collector" | "Unlisted";
+export type CheckinRow = {
+  registrationId: string; reference: string; personId: string; name: string; age: number | null; participationMode: ParticipationMode;
+  status: CustodyStatus; checkedInAt: string | null; checkedOutAt: string | null; collectedBy: string | null; hasHealthFlags: boolean; blocked: string | null;
+};
+export type CheckinRoster = { day: string; today: string; isEventDay: boolean; days: string[]; rows: CheckinRow[] };
+export type AllowedCollector = { source: CollectorSource; id: string; name: string; relationship: string; phone: string | null };
+export type CheckinChild = {
+  child: CheckinRow; day: string; broughtBy: string | null; checkedInByName: string | null; checkedOutByName: string | null;
+  collectorRelationship: string | null; collectorSource: CollectorSource | null; releaseReason: string | null; collectors: AllowedCollector[];
+};
+export type CustodyActionResult = { child: CheckinRow; emailMessage: string | null };
+export type CheckinSummary = {
+  day: string; today: string;
+  walkIn: { expected: number; notArrived: number; onSite: number; checkedOut: number; latePickup: number };
+  camp: { expected: number; notArrived: number; onSite: number; departed: number };
+  onSite: CheckinRow[];
+};

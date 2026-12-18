@@ -58,7 +58,7 @@ export const stageBadge = (stage: EditionStage | null): string =>
 
 export const CAPABILITY_LABEL: Record<string, string> = {
   Accommodation: "Accommodation",
-  DailyCheckin: "Daily child check-in/out (3–16)",
+  DailyCheckin: "Child check-in and check-out (3–16)",
   CampReview: "Camp review",
   StudioRequests: "Studio requests",
   ParentForum: "Parent Interactive Forum",
