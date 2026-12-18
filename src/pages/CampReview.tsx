@@ -9,6 +9,7 @@ import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog 
 const DECISION_BADGE: Record<CampDecisionKind, string> = { Approved: "b-ok", Waitlisted: "b-warn", Declined: "b-neutral" };
 const PAGE = 25;
 const VERB: Record<CampDecisionKind, string> = { Approved: "Approve", Waitlisted: "Waitlist", Declined: "Decline" };
+const VERB_DONE: Record<CampDecisionKind, string> = { Approved: "approved", Waitlisted: "waitlisted", Declined: "declined" };
 
 export function CampReviewPage() {
   const { edition, editionId, can } = useSession();
@@ -17,7 +18,8 @@ export function CampReviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [page, setPage] = useState(0);
-  useEffect(() => { setPage(0); }, [editionId]);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => { setPage(0); setNotice(null); }, [editionId]);
 
   const q = useQuery({
     queryKey: ["camp", editionId, page], enabled: !!editionId && can("registrations:view"),
@@ -42,7 +44,9 @@ export function CampReviewPage() {
     if (!pending) return;
     setBusy(true); setError(null);
     try {
-      await api.post(`admin/camp/${pending.row.registrationId}/decision`, { decision: pending.decision, reason });
+      const result = await api.post<{ emailMessage: string | null }>(`admin/camp/${pending.row.registrationId}/decision`, { decision: pending.decision, reason });
+      const name = `${pending.row.givenName} ${pending.row.familyName}`;
+      setNotice(result?.emailMessage ? `${name}: ${VERB_DONE[pending.decision]}. ${result.emailMessage}` : `${name}: ${VERB_DONE[pending.decision]}.`);
       setPending(null);
       await qc.invalidateQueries({ queryKey: ["camp", editionId] });
     } catch (e) { setError(e); } finally { setBusy(false); }
@@ -52,6 +56,7 @@ export function CampReviewPage() {
     <section>
       {head}
       <p className="muted sm" style={{ marginBottom: "var(--space-3)" }}>{edition?.name}</p>
+      {notice && <div className="alert info" role="status" style={{ marginBottom: "var(--space-4)" }}><div>{notice}</div></div>}
       {q.error ? <ErrorAlert error={q.error} /> : q.isLoading || !data ? <Loading what="Loading camp requests" /> : (
         <>
           {data.capacity === null
@@ -83,7 +88,7 @@ export function CampReviewPage() {
       )}
       <ReasonDialog open={!!pending} danger={pending?.decision === "Declined"} title={pending ? `${VERB[pending.decision]} ${pending.row.givenName} ${pending.row.familyName}?` : ""}
         confirmLabel={pending ? VERB[pending.decision] : "Save"} busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void decide(r)}
-        description={pending?.decision === "Approved" ? "This uses one camp place. Say why you are confident they are ready for camp." : "The family will be told this decision once messages are switched on. Say why."} />
+        description={pending?.decision === "Approved" ? "This uses one camp place, and the parent or guardian is emailed that the place is confirmed. Say why you are confident they are ready for camp." : "No email is sent for this decision yet. Say why."} />
     </section>
   );
 }
