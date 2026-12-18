@@ -9,6 +9,7 @@ import { PricingPage } from "./pages/Pricing";
 import { CampReviewPage } from "./pages/CampReview";
 import { PeoplePage } from "./pages/People";
 import { RegistrationsPage } from "./pages/Registrations";
+import { DeskPage } from "./pages/Desk";
 import { StaffPage } from "./pages/Staff";
 import { UsersPage } from "./pages/Users";
 import { AuditPage } from "./pages/Audit";
@@ -31,13 +32,14 @@ const editions = createRoute({ getParentRoute: () => root, path: "/editions", co
 const editionDetail = createRoute({ getParentRoute: () => root, path: "/editions/$editionId", component: EditionDetail });
 const pricing = createRoute({ getParentRoute: () => root, path: "/pricing", component: PricingPage });
 const registrations = createRoute({ getParentRoute: () => root, path: "/registrations", component: RegistrationsPage });
+const desk = createRoute({ getParentRoute: () => root, path: "/desk", component: DeskPage });
 const people = createRoute({ getParentRoute: () => root, path: "/people", component: PeoplePage });
 const camp = createRoute({ getParentRoute: () => root, path: "/camp", component: CampReviewPage });
 const staff = createRoute({ getParentRoute: () => root, path: "/staff", component: StaffPage });
 const users = createRoute({ getParentRoute: () => root, path: "/users", component: UsersPage });
 const audit = createRoute({ getParentRoute: () => root, path: "/audit", component: AuditPage });
 
-const routeTree = root.addChildren([dashboard, editions, editionDetail, pricing, registrations, camp, people, users, staff, audit]);
+const routeTree = root.addChildren([dashboard, editions, editionDetail, pricing, registrations, desk, camp, people, users, staff, audit]);
 
 const router = createRouter({ routeTree });
 declare module "@tanstack/react-router" { interface Register { router: typeof router } }

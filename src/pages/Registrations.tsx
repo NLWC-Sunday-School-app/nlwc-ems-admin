@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ApiError, api, download } from "../lib/api";
 import { CONDITION_LABEL, MODE_LABEL, STATE_BADGE, formatDateTime } from "../lib/format";
 import { useSession } from "../lib/session";
@@ -64,7 +65,8 @@ export function RegistrationsPage() {
 
   return (
     <section>
-      <div className="page-h"><div><h1>Registrations</h1><p>{edition?.name ?? "This edition"}. Health details are never in this list.</p></div></div>
+      <div className="page-h"><div><h1>Registrations</h1><p>{edition?.name ?? "This edition"}. Health details are never in this list.</p></div>
+        {can("registrations:edit") && can("people:edit") && <Link to="/desk" className="btn btn-primary">Register someone</Link>}</div>
       <div className="card flush">
         <div className="toolbar">
           <label className="sr" htmlFor="reg-search">Search</label>
@@ -213,7 +215,7 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
           <section aria-labelledby="d-consents"><h3 id="d-consents" className="sm">Permissions</h3>
             {d.consents.length === 0 ? <p className="sm muted">Nothing answered yet.</p> : (
               <ul className="sm" style={{ margin: 0, paddingLeft: "1.1rem" }}>{d.consents.map((c) => (
-                <li key={c.kind}>{CONSENT_LABEL[c.kind] ?? c.kind}: <b>{c.accepted ? "Yes" : "No"}</b> <span className="muted">· {formatDateTime(c.at)}</span></li>))}</ul>)}</section>
+                <li key={c.kind}>{CONSENT_LABEL[c.kind] ?? c.kind}: <b>{c.accepted ? "Yes" : "No"}</b> <span className="muted">· {formatDateTime(c.at)}{c.capturedVia ? ` · at the desk (${c.capturedVia === "Paper" ? "paper form" : "verbal"})` : ""}</span></li>))}</ul>)}</section>
           <section aria-labelledby="d-contact"><h3 id="d-contact" className="sm">Pick-up persons</h3>
             {d.emergencyContacts.length === 0
               ? <p className="sm muted">None on file.</p>

@@ -7,7 +7,7 @@ export type RegistrationWindow = "NotOpen" | "Open" | "Closed";
 export type RegistrationState =
   | "Draft" | "ProvisionalPendingClaim" | "Submitted" | "NeedsAction" | "Confirmed" | "Completed" | "Cancelled" | "Rejected" | "Expired";
 export type ParticipationMode = "Day" | "Camp" | "Online";
-export type Capability = "Accommodation" | "DailyCheckin" | "CampReview" | "StudioRequests" | "ParentForum" | "PaidRegistration";
+export type Capability = "Accommodation" | "DailyCheckin" | "CampReview" | "StudioRequests" | "ParentForum" | "PaidRegistration" | "OnsiteRegistration";
 export type RateKind = "Amount" | "Free";
 
 export type Me = { personId: string; surface: string; mfaVerified: boolean; emailVerified: boolean; mfaEnrolled: boolean };
@@ -166,7 +166,8 @@ export type StaffRegistrationDetail = {
   cancellable: boolean;
   person: { personId: string; givenName: string; familyName: string; dateOfBirth: string | null; gender: string | null; country: string | null; city: string | null };
   actors: { personId: string; name: string; role: string }[];
-  consents: { kind: string; accepted: boolean; documentVersion: number; at: string }[];
+  /** `capturedVia` is set when staff recorded the answer at the registration desk. */
+  consents: { kind: string; accepted: boolean; documentVersion: number; at: string; capturedVia: "Verbal" | "Paper" | null }[];
   emergencyContacts: { fullName: string; relationship: string }[];
   history: { from: RegistrationState | null; to: RegistrationState; actor: string | null; reason: string | null; at: string }[];
 };
@@ -228,3 +229,15 @@ export type CampQueueItem = {
   decision: CampDecisionKind | null; decisionReason: string | null; decidedAt: string | null;
 };
 export type CampQueue = { capacity: number | null; approved: number; rows: CampQueueItem[] };
+
+/** The registration desk: an adult and their family as the desk sees them for one edition. `reference` is a live registration, if any. */
+export type DeskFamily = {
+  personId: string; givenName: string; familyName: string; dateOfBirth: string | null; hasEmail: boolean; reference: string | null;
+  dependants: { personId: string; givenName: string; familyName: string; dateOfBirth: string | null; relationship: string; reference: string | null }[];
+  emergencyContacts: { fullName: string; relationship: string }[];
+};
+export type DeskResult = {
+  contactPersonId: string;
+  registrations: { registrationId: string; reference: string; personId: string; name: string; participationMode: ParticipationMode; state: RegistrationState; holdsPass: boolean }[];
+  emailMessage: string | null;
+};

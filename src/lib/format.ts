@@ -63,6 +63,7 @@ export const CAPABILITY_LABEL: Record<string, string> = {
   StudioRequests: "Studio requests",
   ParentForum: "Parent Interactive Forum",
   PaidRegistration: "Paid registration",
+  OnsiteRegistration: "On-site registration on event day",
 };
 
 export const STATE_BADGE: Record<RegistrationState, string> = {
