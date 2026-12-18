@@ -118,7 +118,7 @@ function Counts({ counts }: { counts: UseQueryResult<StaffDashboard> }) {
         </div>
       )}
       {d && <AgesByGender rows={d.byAgeAndGender ?? []} />}
-      <p className="xs muted" style={{ marginTop: "var(--space-3)" }}>Cancelled, rejected and expired registrations are left out of the attendance and age counts.</p>
+      <p className="xs muted" style={{ marginTop: "var(--space-3)" }}>Cancelled, rejected and expired registrations are left out of the attendance and age counts. The age table also leaves out anyone with no gender on file.</p>
     </>
   );
 }
@@ -132,20 +132,20 @@ const AGE_VIEWS: { key: AgeView; label: string }[] = [
 
 function AgesByGender({ rows }: { rows: AgeGenderCount[] }) {
   const [view, setView] = useState<AgeView>("Camp");
-  const shown = rows.filter((r) => view === "All" || r.mode === view);
-  const byAge = new Map<number, { male: number; female: number; unknown: number }>();
+  // Only people with a gender on file are counted, so every total is male plus female.
+  const shown = rows.filter((r) => (view === "All" || r.mode === view) && (r.gender === "Male" || r.gender === "Female"));
+  const byAge = new Map<number, { male: number; female: number }>();
   for (const r of shown) {
     const age = Math.min(r.age, ADULT_FROM);
-    const cell = byAge.get(age) ?? { male: 0, female: 0, unknown: 0 };
-    if (r.gender === "Male") cell.male += r.count; else if (r.gender === "Female") cell.female += r.count; else cell.unknown += r.count;
+    const cell = byAge.get(age) ?? { male: 0, female: 0 };
+    if (r.gender === "Male") cell.male += r.count; else cell.female += r.count;
     byAge.set(age, cell);
   }
   const ages = [...byAge.keys()].sort((a, b) => a - b);
-  const total = { male: 0, female: 0, unknown: 0 };
-  for (const c of byAge.values()) { total.male += c.male; total.female += c.female; total.unknown += c.unknown; }
-  const showUnknown = total.unknown > 0;
-  const cells = (c: { male: number; female: number; unknown: number }) => (
-    <><td className="num">{c.male}</td><td className="num">{c.female}</td>{showUnknown && <td className="num">{c.unknown}</td>}<td className="num"><b>{c.male + c.female + c.unknown}</b></td></>
+  const total = { male: 0, female: 0 };
+  for (const c of byAge.values()) { total.male += c.male; total.female += c.female; }
+  const cells = (c: { male: number; female: number }) => (
+    <><td className="num">{c.male}</td><td className="num">{c.female}</td><td className="num"><b>{c.male + c.female}</b></td></>
   );
 
   return (
@@ -158,7 +158,7 @@ function AgesByGender({ rows }: { rows: AgeGenderCount[] }) {
       </div>
       {ages.length === 0 ? <p className="muted sm" style={{ marginTop: "var(--space-3)" }}>Nobody to count here yet.</p> : (
         <div className="tbl-wrap" style={{ marginTop: "var(--space-3)" }}><table>
-          <thead><tr><th>Age at the event</th><th className="num">Male</th><th className="num">Female</th>{showUnknown && <th className="num">Not given</th>}<th className="num">Total</th></tr></thead>
+          <thead><tr><th>Age at the event</th><th className="num">Male</th><th className="num">Female</th><th className="num">Total</th></tr></thead>
           <tbody>
             {ages.map((a) => <tr key={a}><td>{a >= ADULT_FROM ? `${ADULT_FROM} and over` : a}</td>{cells(byAge.get(a)!)}</tr>)}
             <tr><td><b>All ages</b></td>{cells(total)}</tr>
