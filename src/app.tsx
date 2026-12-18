@@ -10,6 +10,7 @@ import { CampReviewPage } from "./pages/CampReview";
 import { PeoplePage } from "./pages/People";
 import { RegistrationsPage } from "./pages/Registrations";
 import { StaffPage } from "./pages/Staff";
+import { UsersPage } from "./pages/Users";
 import { AuditPage } from "./pages/Audit";
 import { Loading } from "./components/ui";
 
@@ -33,9 +34,10 @@ const registrations = createRoute({ getParentRoute: () => root, path: "/registra
 const people = createRoute({ getParentRoute: () => root, path: "/people", component: PeoplePage });
 const camp = createRoute({ getParentRoute: () => root, path: "/camp", component: CampReviewPage });
 const staff = createRoute({ getParentRoute: () => root, path: "/staff", component: StaffPage });
+const users = createRoute({ getParentRoute: () => root, path: "/users", component: UsersPage });
 const audit = createRoute({ getParentRoute: () => root, path: "/audit", component: AuditPage });
 
-const routeTree = root.addChildren([dashboard, editions, editionDetail, pricing, registrations, camp, people, staff, audit]);
+const routeTree = root.addChildren([dashboard, editions, editionDetail, pricing, registrations, camp, people, users, staff, audit]);
 
 const router = createRouter({ routeTree });
 declare module "@tanstack/react-router" { interface Register { router: typeof router } }

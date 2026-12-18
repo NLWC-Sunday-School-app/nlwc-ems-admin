@@ -14,6 +14,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     { to: "/people", label: "People", need: "people:view" },
   ] },
   { heading: "Governance", items: [
+    { to: "/users", label: "Users", need: "staff:view" },
     { to: "/staff", label: "Staff & roles", need: "staff:view" },
     { to: "/audit", label: "Audit log", need: "audit:view" },
   ] },

@@ -93,6 +93,25 @@ export type RateVersion = {
 
 export type StaffLookup = { accountId: string; email: string; givenName: string; familyName: string };
 
+/** A sign-in account in the users list. `status` Inactive means disabled. */
+export type StaffAccount = {
+  accountId: string;
+  personId: string;
+  email: string;
+  givenName: string;
+  familyName: string;
+  status: "Active" | "Inactive";
+  locked: boolean;
+  lockedUntil: string | null;
+  hasPassword: boolean;
+  hasGoogle: boolean;
+  emailVerified: boolean;
+  mfaEnabled: boolean;
+  dateCreated: string;
+  lastSeenAt: string | null;
+  roles: string[];
+};
+
 export type RateRuleInput = {
   ageMin: number;
   ageMax: number | null;
