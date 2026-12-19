@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseNamedMessages, summariseEmailOutcomes } from "./campEmail";
 
-const FAIL = "The approval email was not sent. Check that Mailgun is set up on the server.";
+const FAIL = "The approval email was not sent. Check that SendGrid is set up on the server.";
 
 describe("summariseEmailOutcomes", () => {
   it("says a shared failure once, naming the first few children", () => {
