@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { CampBulkDecisionResult, CampDecisionKind, CampQueue, CampQueueItem } from "../lib/types";
+import type { CampBulkDecisionResult, CampDecisionKind, CampQueue, CampQueueItem, CampResendResult } from "../lib/types";
+import { parseNamedMessages, summariseEmailOutcomes } from "../lib/campEmail";
 import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog } from "../components/ui";
 
 const DECISION_BADGE: Record<CampDecisionKind, string> = { Approved: "b-ok", Waitlisted: "b-warn", Declined: "b-neutral" };
@@ -15,6 +16,7 @@ const KINDS: CampDecisionKind[] = ["Approved", "Waitlisted", "Declined"];
 const BULK_MAX = 100;
 
 type Pending = { rows: CampQueueItem[]; decision: CampDecisionKind };
+type Notice = { headline: string; lines: string[] };
 const fullName = (r: CampQueueItem) => `${r.givenName} ${r.familyName}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -27,7 +29,8 @@ export function CampReviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [page, setPage] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [resending, setResending] = useState<CampQueueItem[] | null>(null);
   useEffect(() => { setPage(0); setNotice(null); setSelected(new Map()); }, [editionId]);
 
   const q = useQuery({
@@ -76,13 +79,12 @@ export function CampReviewPage() {
       if (rows.length === 1) {
         const result = await api.post<{ emailMessage: string | null }>(`admin/camp/${rows[0].registrationId}/decision`, { decision, reason });
         const name = fullName(rows[0]);
-        setNotice(result?.emailMessage ? `${name}: ${VERB_DONE[decision]}. ${result.emailMessage}` : `${name}: ${VERB_DONE[decision]}.`);
+        setNotice({ headline: `${name}: ${VERB_DONE[decision]}.`, lines: result?.emailMessage ? [result.emailMessage] : [] });
       } else {
         const result = await api.post<CampBulkDecisionResult>("admin/camp/decisions", { editionId, registrationIds: rows.map((r) => r.registrationId), decision, reason });
-        const parts = [`${plural(result.decided, "request")} ${VERB_DONE[decision]}.`];
-        if (result.unchanged) parts.push(`${plural(result.unchanged, "was", "were")} already ${VERB_DONE[decision]} and left as they were.`);
-        parts.push(...result.emailMessages);
-        setNotice(parts.join(" "));
+        const headline = `${plural(result.decided, "request")} ${VERB_DONE[decision]}.`
+          + (result.unchanged ? ` ${plural(result.unchanged, "was", "were")} already ${VERB_DONE[decision]} and left as they were.` : "");
+        setNotice({ headline, lines: summariseEmailOutcomes(parseNamedMessages(result.emailMessages)) });
       }
       // Whatever was selected is decided now; a single-row decision only drops that row.
       toggle(rows, false);
@@ -90,6 +92,23 @@ export function CampReviewPage() {
       await qc.invalidateQueries({ queryKey: ["camp", editionId] });
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
+
+  const resend = async (reason: string) => {
+    if (!resending) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await api.post<CampResendResult>("admin/camp/approval-emails", { editionId, registrationIds: resending.map((r) => r.registrationId), reason });
+      const headline = result.sent || result.failed.length ? "Approval emails sent again." : "No approval emails were due.";
+      const lines = summariseEmailOutcomes([
+        ...Array.from({ length: result.sent }, () => ({ name: "", message: "Approval email sent" })),
+        ...result.failed.map((f) => ({ name: f.name, message: f.message })),
+      ]);
+      if (result.notApproved) lines.push(`${plural(result.notApproved, "selected request is", "selected requests are")} not approved, so no email was due.`);
+      setNotice({ headline, lines });
+      setResending(null);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const approvedSelected = selectedRows.filter((r) => r.decision === "Approved");
 
   const bulkBar = canDecide && selectedRows.length > 0 && (
     <div className="card row" role="region" aria-label="Selected camp requests" style={{ marginBottom: "var(--space-4)", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -100,6 +119,9 @@ export function CampReviewPage() {
         return <button key={k} className={`btn btn-sm ${k === "Approved" ? "btn-primary" : k === "Declined" ? "btn-danger" : "btn-secondary"}`} disabled={!!block} title={block ?? undefined}
           onClick={() => { setError(null); setPending({ rows: selectedRows, decision: k }); }}>{VERB[k]} {selectedRows.length}</button>;
       })}
+      <button className="btn btn-sm btn-secondary" disabled={approvedSelected.length === 0 || approvedSelected.length > BULK_MAX}
+        title={approvedSelected.length === 0 ? "None of the selected requests is approved" : undefined}
+        onClick={() => { setError(null); setResending(approvedSelected); }}>Resend approval email ({approvedSelected.length})</button>
       <button className="btn btn-sm btn-ghost" onClick={() => setSelected(new Map())}>Clear selection</button>
     </div>
   );
@@ -108,7 +130,10 @@ export function CampReviewPage() {
     <section>
       {head}
       <p className="muted sm" style={{ marginBottom: "var(--space-3)" }}>{edition?.name}</p>
-      {notice && <div className="alert info" role="status" style={{ marginBottom: "var(--space-4)" }}><div>{notice}</div></div>}
+      {notice && <div className="alert info" role="status" style={{ marginBottom: "var(--space-4)" }}><div>
+        <b>{notice.headline}</b>
+        {notice.lines.length > 0 && <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "1.1rem" }}>{notice.lines.map((l) => <li key={l}>{l}</li>)}</ul>}
+      </div></div>}
       {q.error ? <ErrorAlert error={q.error} /> : q.isLoading || !data ? <Loading what="Loading camp requests" /> : (
         <>
           {data.capacity === null
@@ -134,6 +159,7 @@ export function CampReviewPage() {
                       {KINDS.map((k) => (
                         <button key={k} className={`btn btn-sm ${k === "Approved" ? "btn-secondary" : "btn-ghost"}`} disabled={r.decision === k || (k === "Approved" && !!block)}
                           title={k === "Approved" && block ? block : undefined} onClick={() => { setError(null); setPending({ rows: [r], decision: k }); }}>{VERB[k]}</button>))}
+                      {r.decision === "Approved" && <button className="btn btn-sm btn-ghost" onClick={() => { setError(null); setResending([r]); }}>Resend email</button>}
                     </span></td>}
                   </tr>);
               })}</tbody></table>
@@ -152,6 +178,14 @@ export function CampReviewPage() {
             : "The same reason is recorded for each child. Nobody is emailed for this decision yet.")}>
         {pending && pending.rows.length > 1 && <ul className="sm" style={{ maxHeight: 160, overflow: "auto", margin: 0 }}>
           {pending.rows.map((r) => <li key={r.registrationId}>{fullName(r)} <span className="muted xs mono">{r.reference}</span>{r.decision && <span className="muted xs"> · now {r.decision}</span>}</li>)}
+        </ul>}
+      </ReasonDialog>
+      <ReasonDialog open={!!resending} title={!resending ? "" : resending.length === 1 ? `Resend the approval email for ${fullName(resending[0])}?` : `Resend ${plural(resending.length, "approval email")}?`}
+        confirmLabel={!resending ? "Send" : resending.length === 1 ? "Send email" : `Send ${resending.length} emails`}
+        busy={busy} error={error} onCancel={() => setResending(null)} onConfirm={(r) => void resend(r)}
+        description="The parent or guardian gets the camp place confirmation again. Nothing about the decision changes. Say why, for example that the first email did not go.">
+        {resending && resending.length > 1 && <ul className="sm" style={{ maxHeight: 160, overflow: "auto", margin: 0 }}>
+          {resending.map((r) => <li key={r.registrationId}>{fullName(r)} <span className="muted xs mono">{r.reference}</span></li>)}
         </ul>}
       </ReasonDialog>
     </section>
