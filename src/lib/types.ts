@@ -275,6 +275,10 @@ export type CheckinChild = {
   collectorRelationship: string | null; collectorSource: CollectorSource | null; releaseReason: string | null; collectors: AllowedCollector[];
 };
 export type CustodyActionResult = { child: CheckinRow; emailMessage: string | null };
+/** One walk-in day or camp stay, without names: the dashboard's check-in trends. */
+export type CheckinTrendRow = { mode: "Day" | "Camp"; day: string; leftOn: string | null; latePickup: boolean; gender: Gender | null; age: number | null; ageBand: string | null };
+export type CheckinTrends = { today: string; days: string[]; rows: CheckinTrendRow[] };
+
 export type CheckinSummary = {
   day: string; today: string;
   walkIn: { expected: number; notArrived: number; onSite: number; checkedOut: number; latePickup: number };

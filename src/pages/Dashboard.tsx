@@ -1,10 +1,11 @@
 import { Fragment, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { api } from "../lib/api";
+import { ApiError, api } from "../lib/api";
+import { checkinTrend, dayLabel, type TrendBreakdown } from "../lib/checkin";
 import { CAPABILITY_LABEL, MODE_LABEL, STAGES, STAGE_LABEL, formatDateRange, stageBadge } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { AgeGenderCount, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
+import type { AgeGenderCount, CheckinSummary, CheckinTrends, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
 import { Empty, Forbidden } from "../components/ui";
 
 const COUNTED: { state: RegistrationState; label: string; hint: string }[] = [
@@ -42,6 +43,7 @@ export function Dashboard() {
         <div className="page-h"><div><h1>{summary.name}</h1></div></div>
         {can("config:view") ? <p className="muted">Loading…</p> : <Forbidden need="config:view" />}
         {canView && <Counts counts={counts} />}
+        {can("custody:act") && <CheckinPanel editionId={summary.id} />}
       </section>
     );
   }
@@ -57,6 +59,7 @@ export function Dashboard() {
       </div>
 
       {!canView ? <Forbidden need="registrations:view" /> : <Counts counts={counts} />}
+      {can("custody:act") && <CheckinPanel editionId={edition.id} />}
 
       <div className="grid g2" style={{ marginTop: "var(--space-4)" }}>
         <div className="card">
@@ -72,7 +75,7 @@ export function Dashboard() {
         </div>
       </div>
       <p className="xs muted" style={{ marginTop: "var(--space-4)" }}>
-        Revenue, capacity and check-in figures appear here once those modules exist.
+        Revenue and capacity figures appear here once those modules exist.
       </p>
     </section>
   );
@@ -165,6 +168,112 @@ function AgesByGender({ rows }: { rows: AgeGenderCount[] }) {
           </tbody>
         </table></div>
       )}
+    </div>
+  );
+}
+
+/** Today's gate figures and the day-by-day trend. Hidden when child check-in is off for the edition. */
+function CheckinPanel({ editionId }: { editionId: string }) {
+  const off = (e: unknown) => e instanceof ApiError && e.code === "checkin_off";
+  const today = useQuery({
+    queryKey: ["checkin-summary", editionId, null], retry: false, refetchInterval: 60_000,
+    queryFn: () => api.get<CheckinSummary>("admin/checkin/summary", { editionId }),
+  });
+  const trends = useQuery({
+    queryKey: ["checkin-trends", editionId], retry: false, refetchInterval: 60_000,
+    queryFn: () => api.get<CheckinTrends>("admin/checkin/trends", { editionId }),
+  });
+  if (off(today.error) || off(trends.error)) return null;
+  const s = today.data;
+  const kpi = (label: string, value: number | string, hint?: string) => (
+    <div className="kpi"><div className="l">{label}</div><div className="v">{value}</div>{hint && <div className="s">{hint}</div>}</div>);
+
+  return (
+    <>
+      <div className="row between" style={{ marginTop: "var(--space-5)", alignItems: "baseline" }}>
+        <h2 style={{ margin: 0 }}>Check-in{s ? `, ${dayLabel(s.day)}` : ""}</h2>
+        <Link to="/checkin" className="btn btn-secondary btn-sm">Open check-in</Link>
+      </div>
+      {(today.isError || trends.isError) && <p className="muted sm">Could not load the check-in figures.</p>}
+      {s && (
+        <>
+          <h3 className="sm" style={{ marginTop: "var(--space-3)" }}>Walk-in children today</h3>
+          <div className="grid g4">
+            {kpi("Checked in", s.walkIn.onSite + s.walkIn.checkedOut, `of ${s.walkIn.expected} expected`)}
+            {kpi("On site now", s.walkIn.onSite, s.walkIn.latePickup ? `${s.walkIn.latePickup} late pick-up` : undefined)}
+            {kpi("Collected", s.walkIn.checkedOut)}
+            {kpi("Not arrived", s.walkIn.notArrived)}
+          </div>
+          <h3 className="sm" style={{ marginTop: "var(--space-3)" }}>Campers</h3>
+          <div className="grid g4">
+            {kpi("At camp now", s.camp.onSite, `of ${s.camp.expected} approved`)}
+            {kpi("Arrived", s.camp.onSite + s.camp.departed)}
+            {kpi("Left camp", s.camp.departed)}
+            {kpi("Not arrived", s.camp.notArrived)}
+          </div>
+        </>
+      )}
+      {trends.data && <CheckinTrend trends={trends.data} />}
+    </>
+  );
+}
+
+const BREAKDOWNS: { key: TrendBreakdown; label: string }[] = [{ key: "None", label: "Total" }, { key: "Gender", label: "By gender" }, { key: "Age", label: "By age group" }];
+
+function CheckinTrend({ trends }: { trends: CheckinTrends }) {
+  const [mode, setMode] = useState<"Day" | "Camp">("Day");
+  const [by, setBy] = useState<TrendBreakdown>("None");
+  const { groups, lines, total } = checkinTrend(trends, mode, by);
+  const max = Math.max(1, ...lines.map((l) => l.main));
+  const mainLabel = mode === "Day" ? "Checked in" : "At camp (end of day)";
+
+  return (
+    <div className="card" style={{ marginTop: "var(--space-4)" }}>
+      <div className="card-h"><h3>Check-in by day</h3></div>
+      <div className="row between" style={{ flexWrap: "wrap", gap: "var(--space-2)" }}>
+        <div className="tabs" role="tablist" aria-label="Who to count">
+          {(["Day", "Camp"] as const).map((m) => (
+            <a key={m} role="tab" href={`#checkin-${m}`} className={mode === m ? "on" : ""} aria-selected={mode === m}
+              onClick={(e) => { e.preventDefault(); setMode(m); }}>{m === "Day" ? "Walk-in (day)" : "Campers"}</a>))}
+        </div>
+        <div className="seg" role="group" aria-label="Split by">
+          {BREAKDOWNS.map((b) => <button key={b.key} className={by === b.key ? "on" : ""} aria-pressed={by === b.key} onClick={() => setBy(b.key)}>{b.label}</button>)}
+        </div>
+      </div>
+      <div className="tbl-wrap" style={{ marginTop: "var(--space-3)" }}><table>
+        <thead><tr>
+          <th>Day</th>
+          {groups.map((g) => <th key={g.key} className="num">{g.label}</th>)}
+          <th className="num">{mainLabel}</th>
+          <th aria-hidden="true" style={{ width: "28%" }}></th>
+          {mode === "Day" ? <><th className="num">Collected</th><th className="num">Late pick-up</th></> : <><th className="num">Arrived</th><th className="num">Left</th></>}
+        </tr></thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.day} className={l.future ? "muted" : undefined}>
+              <td>{dayLabel(l.day)}{l.day === trends.today ? " (today)" : ""}</td>
+              {l.future ? <td colSpan={groups.length + 4} className="muted sm">Not yet</td> : (
+                <>
+                  {groups.map((g) => <td key={g.key} className="num">{l.groups[g.key]}</td>)}
+                  <td className="num"><b>{l.main}</b></td>
+                  <td aria-hidden="true"><div style={{ height: 10, borderRadius: 5, background: "var(--primary)", width: `${(l.main / max) * 100}%`, minWidth: l.main ? 4 : 0 }} /></td>
+                  {mode === "Day" ? <><td className="num">{l.left}</td><td className="num">{l.late}</td></> : <><td className="num">{l.arrived}</td><td className="num">{l.left}</td></>}
+                </>)}
+            </tr>))}
+          <tr>
+            <td><b>{mode === "Day" ? "All days" : "Now"}</b></td>
+            {groups.map((g) => <td key={g.key} className="num"><b>{total.groups[g.key]}</b></td>)}
+            <td className="num"><b>{total.main}</b></td>
+            <td></td>
+            {mode === "Day" ? <><td className="num"><b>{total.left}</b></td><td className="num"><b>{total.late}</b></td></> : <><td className="num"><b>{total.arrived}</b></td><td className="num"><b>{total.left}</b></td></>}
+          </tr>
+        </tbody>
+      </table></div>
+      <p className="xs muted" style={{ marginTop: "var(--space-2)" }}>
+        {mode === "Day" ? "Each day counts the walk-in children checked in that day; All days adds them up, so a child who came three times counts three times."
+          : "At camp counts campers who had arrived and not yet left by the end of each day; today's figure is right now."}
+        {by === "Gender" ? " The gender split leaves out anyone with no gender on file." : ""}
+      </p>
     </div>
   );
 }

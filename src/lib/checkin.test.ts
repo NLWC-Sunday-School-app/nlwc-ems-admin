@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCheckOut, clockTime, dayLabel, nextAction, statusLabel } from "./checkin";
+import { buildCheckOut, checkinTrend, clockTime, dayLabel, nextAction, statusLabel } from "./checkin";
+import type { CheckinTrendRow } from "./types";
 import type { CheckinRow } from "./types";
 
 const row = (p: Partial<CheckinRow> = {}): CheckinRow => ({
@@ -39,5 +40,31 @@ describe("check-in", () => {
     expect(clockTime(new Date(2026, 11, 21, 8, 42).toISOString())).toBe("8:42am");
     expect(clockTime(new Date(2026, 11, 21, 12, 5).toISOString())).toBe("12:05pm");
     expect(dayLabel("2026-12-21")).toBe("Mon 21 Dec");
+  });
+});
+
+describe("check-in trends", () => {
+  const t = (p: Partial<CheckinTrendRow>): CheckinTrendRow => ({ mode: "Day", day: "2026-12-21", leftOn: null, latePickup: false, gender: "Male", age: 8, ageBand: "3-9", ...p });
+  const trends = {
+    today: "2026-12-22", days: ["2026-12-21", "2026-12-22", "2026-12-23"],
+    rows: [
+      t({ leftOn: "2026-12-21" }), t({ gender: "Female", latePickup: true }), t({ day: "2026-12-22", age: 12, ageBand: "10-16" }), t({ day: "2026-12-22", gender: null }),
+      t({ mode: "Camp", age: 13, ageBand: "10-16" }), t({ mode: "Camp", gender: "Female", leftOn: "2026-12-22" }), t({ mode: "Camp", day: "2026-12-22" }),
+    ],
+  };
+
+  it("counts walk-ins each day, collected and late pick-ups, split by gender", () => {
+    const { groups, lines, total } = checkinTrend(trends, "Day", "Gender");
+    expect(groups.map((g) => g.key)).toEqual(["Male", "Female"]);
+    expect(lines.map((l) => [l.day, l.main, l.groups.Male, l.groups.Female, l.left, l.late, l.future])).toEqual([
+      ["2026-12-21", 2, 1, 1, 1, 1, false], ["2026-12-22", 2, 1, 0, 0, 0, false], ["2026-12-23", 0, 0, 0, 0, 0, true]]);
+    expect(total).toMatchObject({ main: 4, groups: { Male: 2, Female: 1 }, left: 1, late: 1 });
+  });
+
+  it("counts campers at camp at the end of each day, split by age group", () => {
+    const { groups, lines, total } = checkinTrend(trends, "Camp", "Age");
+    expect(groups.map((g) => g.label)).toEqual(["3 to 9", "10 to 16"]);
+    expect(lines.slice(0, 2).map((l) => [l.main, l.arrived, l.left, l.groups["10-16"]])).toEqual([[2, 2, 0, 1], [2, 1, 1, 1]]);
+    expect(total).toMatchObject({ main: 2, arrived: 3, left: 1 });
   });
 });

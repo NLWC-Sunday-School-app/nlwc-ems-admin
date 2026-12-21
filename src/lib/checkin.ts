@@ -1,4 +1,4 @@
-import type { CheckinRow, CollectorSource, CustodyStatus, ParticipationMode } from "./types";
+import type { CheckinRow, CheckinTrends, CollectorSource, CustodyStatus, ParticipationMode } from "./types";
 
 /** What the gate calls each status. A camper is "at camp", not "checked in for the day". */
 export function statusLabel(mode: ParticipationMode, status: CustodyStatus): string {
@@ -54,4 +54,58 @@ export function clockTime(iso: string | null): string {
 export function dayLabel(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+export type TrendBreakdown = "None" | "Gender" | "Age";
+export const AGE_GROUP_LABEL: Record<string, string> = { "under-3": "Under 3", "3-9": "3 to 9", "10-16": "10 to 16", "17+": "17 and over" };
+
+export type TrendDay = {
+  day: string;
+  /** After today: nothing to count yet. */
+  future: boolean;
+  /** Walk-in: checked in that day. Camp: at camp at the end of that day (now, for today). */
+  main: number;
+  /** The main figure split by the chosen breakdown. */
+  groups: Record<string, number>;
+  /** Walk-in: checked in that day. Camp: arrived that day. */
+  arrived: number;
+  /** Walk-in: collected. Camp: left camp that day. */
+  left: number;
+  /** Walk-in only: never collected that day. */
+  late: number;
+};
+
+/** The dashboard's check-in table: one line per event day (and any other day someone was checked in), for walk-ins or campers,
+ *  optionally split by gender or age group. Gender splits leave out anyone with no gender on file, like the age table. */
+export function checkinTrend(t: CheckinTrends, mode: "Day" | "Camp", by: TrendBreakdown) {
+  const rows = t.rows.filter((r) => r.mode === mode);
+  const groupOf = (r: CheckinTrends["rows"][number]): string | null =>
+    by === "Gender" ? r.gender : by === "Age" ? (r.ageBand ?? "unknown") : null;
+  const order = by === "Gender" ? ["Male", "Female"] : by === "Age" ? [...Object.keys(AGE_GROUP_LABEL), "unknown"] : [];
+  const present = new Set(rows.map(groupOf).filter((g): g is string => g !== null));
+  const groups = order.filter((g) => by === "Gender" || present.has(g))
+    .map((key) => ({ key, label: by === "Age" ? (AGE_GROUP_LABEL[key] ?? "Age not known") : key }));
+  const split = (list: typeof rows) => {
+    const out: Record<string, number> = Object.fromEntries(groups.map((g) => [g.key, 0]));
+    for (const r of list) { const g = groupOf(r); if (g !== null && g in out) out[g]++; }
+    return out;
+  };
+
+  const days = [...new Set([...t.days, ...rows.map((r) => r.day)])].sort();
+  const lines: TrendDay[] = days.map((day) => {
+    const arrivedRows = rows.filter((r) => r.day === day);
+    const leftCount = rows.filter((r) => (mode === "Day" ? r.day === day : r.leftOn === day) && r.leftOn !== null).length;
+    const mainRows = mode === "Day" ? arrivedRows : rows.filter((r) => r.day <= day && (r.leftOn === null || r.leftOn > day));
+    return {
+      day, future: day > t.today, main: mainRows.length, groups: split(mainRows), arrived: arrivedRows.length, left: leftCount,
+      late: arrivedRows.filter((r) => r.latePickup).length,
+    };
+  });
+  // Walk-ins add up over the days (child-days); for camp the last column is who is at camp now.
+  const nowRows = mode === "Day" ? rows : rows.filter((r) => r.leftOn === null);
+  const total = {
+    main: nowRows.length, groups: split(nowRows), arrived: rows.length, left: rows.filter((r) => r.leftOn !== null).length,
+    late: rows.filter((r) => r.latePickup).length,
+  };
+  return { groups, lines, total };
 }
