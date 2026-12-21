@@ -221,7 +221,15 @@ export type AuditEvent = {
 export type PersonSummary = { id: string; givenName: string; familyName: string; dateOfBirth: string | null; city: string | null; country: string | null; registrations: number };
 export type PersonDetail = {
   person: PersonSummary;
-  gender: string | null;
+  gender: Gender | null;
+  middleName: string | null;
+  /** The sign-in email when hasAccount, otherwise the email they gave (e.g. at the desk). */
+  email: string | null;
+  emailVerified: boolean;
+  phone: string | null;
+  hasAccount: boolean;
+  /** Holds a staff role now: only a Super Admin can change their sign-in email. */
+  isStaff: boolean;
   relations: { relation: "Spouse" | "Guardian" | "Dependant"; personId: string; name: string }[];
   registrations: { id: string; reference: string; editionName: string; state: RegistrationState; mode: ParticipationMode }[];
   /** Set when this record was merged into another; the record is then empty and inactive. */

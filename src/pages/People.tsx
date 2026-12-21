@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../lib/api";
 import { MODE_LABEL, STATE_BADGE } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { DuplicatePair, MergeResult, Pager, PersonDetail, PersonSummary } from "../lib/types";
+import type { DuplicatePair, Gender, MergeResult, Pager, PersonDetail, PersonSummary } from "../lib/types";
 import { Empty, ErrorAlert, Forbidden, Loading, Pager as PagerBar, ReasonDialog } from "../components/ui";
 
 const PAGE = 25;
@@ -113,6 +113,8 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["person", id], queryFn: () => api.get<PersonDetail>(`admin/person/${id}`) });
   const [mode, setMode] = useState<"pair" | "unpair" | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
   const [find, setFind] = useState("");
   const query = useDebounced(find.trim());
   const [chosen, setChosen] = useState<PersonSummary | null>(null);
@@ -124,10 +126,10 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
   });
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !mode) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !mode && !editing) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, mode]);
+  }, [onClose, mode, editing]);
 
   const d = detail.data;
   const spouse = d?.relations.find((r) => r.relation === "Spouse");
@@ -154,11 +156,17 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
             <div className="alert info" role="status">
               This record was merged into <button className="link-btn" onClick={() => onOpen(d.mergedInto!.personId)}>{d.mergedInto.name}</button>. Everything it held is on that record now.
             </div>)}
+          {saved && <div className="alert ok" role="status"><div><b>Details saved.</b>{saved}</div></div>}
           <dl className="kv">
+            {d.middleName && <><dt>Middle name</dt><dd>{d.middleName}</dd></>}
             <dt>Born</dt><dd>{d.person.dateOfBirth ?? "—"}</dd>
             <dt>Gender</dt><dd>{d.gender ?? "—"}</dd>
+            <dt>{d.hasAccount ? "Sign-in email" : "Email"}</dt>
+            <dd>{d.email ?? "—"}{d.email && !d.emailVerified && <span className="badge b-neutral" style={{ marginLeft: 6 }}>Not confirmed</span>}</dd>
+            <dt>Phone</dt><dd>{d.phone ?? "—"}</dd>
             <dt>Location</dt><dd>{where(d.person)}</dd>
           </dl>
+          {canEdit && !d.mergedInto && <p><button className="btn btn-secondary btn-sm" onClick={() => { setSaved(null); setEditing(true); }}>Edit details…</button></p>}
           <section aria-labelledby="p-family"><h3 id="p-family" className="sm">Family</h3>
             {d.relations.length === 0 ? <p className="sm muted">No relatives on record.</p> : (
               <ul className="sm" style={{ margin: 0, paddingLeft: "1.1rem" }}>{d.relations.map((r) => (
@@ -174,6 +182,13 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
           </section>
         </div>
       )}
+
+      {d && editing && (
+        <EditPersonDialog detail={d} onCancel={() => setEditing(false)}
+          onSaved={async (message) => {
+            setEditing(false); setSaved(message ?? "");
+            await Promise.all([qc.invalidateQueries({ queryKey: ["person", id] }), qc.invalidateQueries({ queryKey: ["people"] })]);
+          }} />)}
 
       <ReasonDialog open={mode !== null} title={mode === "pair" ? "Pair with a spouse" : "Remove spouse link"} confirmLabel={mode === "pair" ? "Pair spouses" : "Remove link"}
         danger={mode === "unpair"} busy={busy} error={error} onCancel={close} onConfirm={(r) => void run(r)}
@@ -191,6 +206,56 @@ function PersonDrawer({ id, canEdit, onOpen, onClose }: { id: string; canEdit: b
         )}
       </ReasonDialog>
     </aside>
+  );
+}
+
+/** Staff correct someone's details. The email of someone with an account is their sign-in name: changing it tells both addresses,
+ * and only a Super Admin may change a staff member's. Every save needs a reason for the audit log. */
+function EditPersonDialog({ detail, onCancel, onSaved }: { detail: PersonDetail; onCancel: () => void; onSaved: (message: string | null) => void }) {
+  const { can } = useSession();
+  const p = detail.person;
+  const [f, setF] = useState({
+    givenName: p.givenName, middleName: detail.middleName ?? "", familyName: p.familyName, dateOfBirth: p.dateOfBirth ?? "",
+    gender: (detail.gender ?? "") as Gender | "", email: detail.email ?? "", phone: detail.phone ?? "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
+  const emailLocked = detail.isStaff && !can("staff:edit", false);
+  const emailChanged = f.email.trim().toLowerCase() !== (detail.email ?? "").toLowerCase();
+
+  const save = async (reason: string) => {
+    setBusy(true); setError(null);
+    try {
+      const r = await api.put<{ emailMessage: string | null }>(`admin/person/${p.id}`, {
+        givenName: f.givenName, middleName: f.middleName || null, familyName: f.familyName, dateOfBirth: f.dateOfBirth || null,
+        gender: f.gender || null, email: f.email.trim() || null, phone: f.phone.trim() || null, reason,
+      });
+      onSaved(r?.emailMessage ?? null);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <ReasonDialog open wide title={`Edit ${p.givenName} ${p.familyName}`} confirmLabel="Save details" busy={busy} error={error} onCancel={onCancel} onConfirm={(r) => void save(r)}
+      description={detail.hasAccount
+        ? <>{p.givenName} signs in with their email. If you change it, they sign in with the new address from then on, and both addresses are told.</>
+        : <>{p.givenName} has no sign-in account. The email is used for confirmations.</>}>
+      <div className="form-grid">
+        <div className="field"><label htmlFor="ep-gn">First name</label><input id="ep-gn" className="input" required maxLength={100} value={f.givenName} onChange={(e) => set({ givenName: e.target.value })} /></div>
+        <div className="field"><label htmlFor="ep-mn">Middle name (optional)</label><input id="ep-mn" className="input" maxLength={100} value={f.middleName} onChange={(e) => set({ middleName: e.target.value })} /></div>
+        <div className="field"><label htmlFor="ep-fn">Family name</label><input id="ep-fn" className="input" required maxLength={100} value={f.familyName} onChange={(e) => set({ familyName: e.target.value })} /></div>
+        <div className="field"><label htmlFor="ep-dob">Date of birth</label><input id="ep-dob" className="input" type="date" required={!!p.dateOfBirth} value={f.dateOfBirth} onChange={(e) => set({ dateOfBirth: e.target.value })} /></div>
+        <div className="field"><label htmlFor="ep-g">Gender</label>
+          <select id="ep-g" className="select" value={f.gender} onChange={(e) => set({ gender: e.target.value as Gender | "" })}>
+            <option value="">Not given</option><option value="Male">Male</option><option value="Female">Female</option>
+          </select></div>
+        <div className="field"><label htmlFor="ep-em">{detail.hasAccount ? "Sign-in email" : "Email (optional)"}</label>
+          <input id="ep-em" className="input" type="email" maxLength={254} required={detail.hasAccount} disabled={emailLocked} value={f.email} onChange={(e) => set({ email: e.target.value })} />
+          {emailLocked && <span className="xs muted">{p.givenName} holds a staff role, so only a Super Admin can change their sign-in email.</span>}
+          {!emailLocked && detail.hasAccount && emailChanged && <span className="xs muted">They will sign in with this address from now on.</span>}</div>
+        <div className="field"><label htmlFor="ep-ph">Phone (optional)</label><input id="ep-ph" className="input" type="tel" maxLength={30} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></div>
+      </div>
+    </ReasonDialog>
   );
 }
 
