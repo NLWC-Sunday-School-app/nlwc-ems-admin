@@ -138,6 +138,24 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
     } catch (e) { setCancelError(e); }
     finally { setCancelBusy(false); }
   };
+  // Walk-in <-> camp, keeping the reference. Moving to camp approves the place at once and emails the family.
+  const [switching, setSwitching] = useState<"Camp" | "Day" | null>(null);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const [switchError, setSwitchError] = useState<unknown>(null);
+  const [switched, setSwitched] = useState<string | null>(null);
+  const changeMode = async (reason: string) => {
+    if (!switching) return;
+    setSwitchBusy(true);
+    setSwitchError(null);
+    try {
+      const r = await api.post<{ participationMode: "Camp" | "Day"; emailMessage: string | null }>(`admin/registration/${row.id}/mode`, { participationMode: switching, reason });
+      setSwitched(`${r.participationMode === "Camp" ? "Moved to camp. The camp place is approved." : "Moved to walk-in."}${r.emailMessage ? ` ${r.emailMessage}` : ""}`);
+      setSwitching(null);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["registration", row.id] }), qc.invalidateQueries({ queryKey: ["registrations"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }), qc.invalidateQueries({ queryKey: ["camp"] }), qc.invalidateQueries({ queryKey: ["checkin-roster"] })]);
+    } catch (e) { setSwitchError(e); }
+    finally { setSwitchBusy(false); }
+  };
   const [resending, setResending] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
   const [resendError, setResendError] = useState<unknown>(null);
@@ -231,6 +249,10 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
               {resent && <div className="alert ok" role="status"><div>Confirmation email sent to the parent or guardian.</div></div>}
             </div>
           )}
+          {switched && <div className="alert ok" role="status"><div>{switched}</div></div>}
+          {can("registrations:edit") && ["Submitted", "NeedsAction", "Confirmed"].includes(d.state) && (d.participationMode === "Day" || d.participationMode === "Camp") && (
+            <div><button className="btn btn-secondary btn-sm" onClick={() => { setSwitchError(null); setSwitched(null); setSwitching(d.participationMode === "Day" ? "Camp" : "Day"); }}>
+              {d.participationMode === "Day" ? "Change to camp…" : "Change to walk-in…"}</button></div>)}
           {d.cancellable && can("registrations:edit") && <div><button className="btn btn-danger btn-sm" onClick={() => { setCancelError(null); setCancelling(true); }}>Cancel registration…</button></div>}
         </div>
       )}
@@ -272,6 +294,12 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
       <ReasonDialog open={resending} title="Resend the confirmation email?" confirmLabel="Resend email" busy={resendBusy} error={resendError}
         onCancel={() => setResending(false)} onConfirm={(r) => void resend(r)}
         description={<>The parent or guardian of {row.givenName} {row.familyName} ({row.reference}) will be emailed the confirmation again, listing all their children registered for this event.</>} />
+      <ReasonDialog open={switching !== null} title={switching === "Camp" ? "Change to camp?" : "Change to walk-in?"}
+        confirmLabel={switching === "Camp" ? "Change to camp" : "Change to walk-in"} busy={switchBusy} error={switchError}
+        onCancel={() => setSwitching(null)} onConfirm={(r) => void changeMode(r)}
+        description={switching === "Camp"
+          ? <>{row.givenName} {row.familyName} keeps the reference {row.reference}. The camp place is approved straight away and uses one place, and the parent or guardian is emailed that it is confirmed. A child checked in as a walk-in today must be checked out first.</>
+          : <>{row.givenName} {row.familyName} keeps the reference {row.reference} and becomes a walk-in, freeing their camp place. A camper who has already arrived at camp must leave first.</>} />
       <ReasonDialog open={cancelling} danger title="Cancel this registration?" confirmLabel="Cancel registration" busy={cancelBusy} error={cancelError}
         onCancel={() => setCancelling(false)} onConfirm={(r) => void cancel(r)}
         description={<>{row.givenName} {row.familyName} ({row.reference}) will be cancelled and their place released. This can't be undone.</>} />
