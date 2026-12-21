@@ -250,9 +250,11 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
             </div>
           )}
           {switched && <div className="alert ok" role="status"><div>{switched}</div></div>}
-          {can("registrations:edit") && ["Submitted", "NeedsAction", "Confirmed"].includes(d.state) && (d.participationMode === "Day" || d.participationMode === "Camp") && (
-            <div><button className="btn btn-secondary btn-sm" onClick={() => { setSwitchError(null); setSwitched(null); setSwitching(d.participationMode === "Day" ? "Camp" : "Day"); }}>
-              {d.participationMode === "Day" ? "Change to camp…" : "Change to walk-in…"}</button></div>)}
+          {can("registrations:edit") && ["Submitted", "NeedsAction", "Confirmed"].includes(d.state) && (
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {d.participationMode !== "Day" && <button className="btn btn-secondary btn-sm" onClick={() => { setSwitchError(null); setSwitched(null); setSwitching("Day"); }}>Change to walk-in…</button>}
+              {d.participationMode !== "Camp" && <button className="btn btn-secondary btn-sm" onClick={() => { setSwitchError(null); setSwitched(null); setSwitching("Camp"); }}>Change to camp…</button>}
+            </div>)}
           {d.cancellable && can("registrations:edit") && <div><button className="btn btn-danger btn-sm" onClick={() => { setCancelError(null); setCancelling(true); }}>Cancel registration…</button></div>}
         </div>
       )}
@@ -299,7 +301,9 @@ function RegistrationDrawer({ row, onClose }: { row: StaffRegistration; onClose:
         onCancel={() => setSwitching(null)} onConfirm={(r) => void changeMode(r)}
         description={switching === "Camp"
           ? <>{row.givenName} {row.familyName} keeps the reference {row.reference}. The camp place is approved straight away and uses one place, and the parent or guardian is emailed that it is confirmed. A child checked in as a walk-in today must be checked out first.</>
-          : <>{row.givenName} {row.familyName} keeps the reference {row.reference} and becomes a walk-in, freeing their camp place. A camper who has already arrived at camp must leave first.</>} />
+          : detail.data?.participationMode === "Online"
+            ? <>{row.givenName} {row.familyName} keeps the reference {row.reference} and becomes a walk-in attending in person, so they appear on the check-in page.</>
+            : <>{row.givenName} {row.familyName} keeps the reference {row.reference} and becomes a walk-in, freeing their camp place. A camper who has already arrived at camp must leave first.</>} />
       <ReasonDialog open={cancelling} danger title="Cancel this registration?" confirmLabel="Cancel registration" busy={cancelBusy} error={cancelError}
         onCancel={() => setCancelling(false)} onConfirm={(r) => void cancel(r)}
         description={<>{row.givenName} {row.familyName} ({row.reference}) will be cancelled and their place released. This can't be undone.</>} />
