@@ -35,11 +35,22 @@ describe("buildDeskRequest", () => {
     expect((body as { children: object[] }).children[0]).not.toHaveProperty("givenName");
   });
 
+  it("needs the adult's date of birth only when the adult is attending too", () => {
+    const child = { ...existingChild("kid-1", "Tobi Obi"), mode: "Online" as const };
+    const contact = { ...emptyContact(), givenName: "Ada", familyName: "Obi" };
+    expect(buildDeskRequest({ ...base(), contact, children: [child] }).errors).toEqual([]);
+    expect(buildDeskRequest({ ...base(), contact, children: [child], selfAttending: true, selfMode: "Online" }).errors)
+      .toEqual(["Enter the adult's date of birth to register them."]);
+    const existing = { ...base(), contactPersonId: "p-1", contactName: "Ada Obi", contactNeedsDateOfBirth: true, children: [child] };
+    expect(buildDeskRequest(existing).errors).toEqual([]);
+    expect(buildDeskRequest({ ...existing, selfAttending: true, selfMode: "Online" as const }).errors).toEqual(["Enter Ada Obi's date of birth to register them."]);
+  });
+
   it("lists what is missing, naming whose it is", () => {
     const child = { ...newChild("Egwu"), givenName: "Tobi", collectors: [{ name: "Ngozi", relationship: "", phone: "" }] };
     const { errors } = buildDeskRequest({ ...base(), contact: emptyContact(), children: [child], capture: "", consentsGiven: false });
     expect(errors).toEqual([
-      "Enter the adult's first name, family name and date of birth.",
+      "Enter the adult's first name and family name.",
       "Tobi Egwu: enter the first name, family name, date of birth and relationship.",
       "Tobi Egwu: select male or female.",
       "Tobi Egwu: answer the health questions.",

@@ -45,6 +45,8 @@ export type DeskForm = {
   contact: NewContactDraft;
   /** Only for an existing person who has no date of birth on file. */
   contactDateOfBirth: string;
+  /** True when the existing person has no date of birth on file. */
+  contactNeedsDateOfBirth?: boolean;
   selfAttending: boolean;
   selfMode: ParticipationMode;
   selfHealth: HealthDraft;
@@ -97,9 +99,12 @@ export function buildDeskRequest(f: DeskForm): { body: unknown; errors: string[]
   let contact: Record<string, unknown>;
   if (f.contactPersonId) {
     contact = { personId: f.contactPersonId, dateOfBirth: trimmed(f.contactDateOfBirth) };
+    if (f.selfAttending && f.contactNeedsDateOfBirth && !f.contactDateOfBirth) errors.push(`Enter ${f.contactName}'s date of birth to register them.`);
   } else {
     const c = f.contact;
-    if (!c.givenName.trim() || !c.familyName.trim() || !c.dateOfBirth) errors.push("Enter the adult's first name, family name and date of birth.");
+    if (!c.givenName.trim() || !c.familyName.trim()) errors.push("Enter the adult's first name and family name.");
+    // The adult's date of birth is needed only when they are attending too.
+    if (f.selfAttending && !c.dateOfBirth) errors.push("Enter the adult's date of birth to register them.");
     contact = {
       givenName: c.givenName.trim(), familyName: c.familyName.trim(), middleName: trimmed(c.middleName), dateOfBirth: c.dateOfBirth || null,
       gender: c.gender || null, email: trimmed(c.email), phone: trimmed(c.phone),

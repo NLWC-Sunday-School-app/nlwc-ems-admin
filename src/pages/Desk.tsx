@@ -76,7 +76,7 @@ function DeskFormView({ editionId, referenceDate, onDone }: { editionId: string;
   const chosen = !!f.contactPersonId || creatingNew;
   const adultFamilyName = fam?.familyName ?? f.contact.familyName;
 
-  const choose = (p: PersonSummary) => { setCreatingNew(false); setF({ ...blankForm(editionId), contactPersonId: p.id, contactName: `${p.givenName} ${p.familyName}` }); };
+  const choose = (p: PersonSummary) => { setCreatingNew(false); setF({ ...blankForm(editionId), contactPersonId: p.id, contactName: `${p.givenName} ${p.familyName}`, contactNeedsDateOfBirth: !p.dateOfBirth }); };
   const startNew = () => { setCreatingNew(true); setF(blankForm(editionId)); };
   const reset = () => { setCreatingNew(false); setF(blankForm(editionId)); setErrors([]); setApiError(null); };
 
@@ -111,7 +111,7 @@ function DeskFormView({ editionId, referenceDate, onDone }: { editionId: string;
           family.error ? <ErrorAlert error={family.error} /> : !fam ? <Loading what="Loading the family" /> : (
             <div className="stack-2">
               <p><b>{fam.givenName} {fam.familyName}</b> <span className="muted sm">· born {fam.dateOfBirth ?? "not recorded"} · {fam.hasEmail ? "has an email address" : "no email address, so no confirmation email"}</span></p>
-              {!fam.dateOfBirth && <div className="field" style={{ maxWidth: 240 }}><label htmlFor="dk-cdob">Date of birth</label>
+              {!fam.dateOfBirth && <div className="field" style={{ maxWidth: 240 }}><label htmlFor="dk-cdob">Date of birth{f.selfAttending ? "" : " (optional)"}</label>
                 <input id="dk-cdob" className="input" type="date" value={f.contactDateOfBirth} onChange={(e) => patch({ contactDateOfBirth: e.target.value })} /></div>}
               {fam.emergencyContacts.length > 0 && <p className="sm muted">Emergency contacts on file: {fam.emergencyContacts.map((c) => `${c.fullName} (${c.relationship})`).join(", ")}</p>}
             </div>)
@@ -120,7 +120,7 @@ function DeskFormView({ editionId, referenceDate, onDone }: { editionId: string;
             <Text id="dk-gn" label="First name" value={f.contact.givenName} onChange={(v) => patch({ contact: { ...f.contact, givenName: v } })} />
             <Text id="dk-fn" label="Family name" value={f.contact.familyName} onChange={(v) => patch({ contact: { ...f.contact, familyName: v } })} />
             <Text id="dk-mn" label="Middle name (optional)" value={f.contact.middleName} onChange={(v) => patch({ contact: { ...f.contact, middleName: v } })} />
-            <Text id="dk-dob" label="Date of birth" type="date" value={f.contact.dateOfBirth} onChange={(v) => patch({ contact: { ...f.contact, dateOfBirth: v } })} />
+            <Text id="dk-dob" label={f.selfAttending ? "Date of birth" : "Date of birth (optional unless they are attending too)"} type="date" value={f.contact.dateOfBirth} onChange={(v) => patch({ contact: { ...f.contact, dateOfBirth: v } })} />
             <GenderSelect id="dk-g" value={f.contact.gender} onChange={(v) => patch({ contact: { ...f.contact, gender: v } })} />
             <Text id="dk-em" label="Email (optional, for the confirmation)" type="email" value={f.contact.email} onChange={(v) => patch({ contact: { ...f.contact, email: v } })} />
             <Text id="dk-ph" label="Phone (optional)" type="tel" value={f.contact.phone} onChange={(v) => patch({ contact: { ...f.contact, phone: v } })} />
