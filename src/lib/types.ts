@@ -249,7 +249,7 @@ export type DeskFamily = {
 };
 export type DeskResult = {
   contactPersonId: string;
-  registrations: { registrationId: string; reference: string; personId: string; name: string; participationMode: ParticipationMode; state: RegistrationState; holdsPass: boolean }[];
+  registrations: { registrationId: string; reference: string; personId: string; name: string; participationMode: ParticipationMode; state: RegistrationState; holdsPass: boolean; campApproved: boolean }[];
   emailMessage: string | null;
 };
 

@@ -46,7 +46,8 @@ function Done({ result, onNext }: { result: DeskResult; onNext: () => void }) {
         <thead><tr><th>Name</th><th>Reference</th><th>Mode</th><th>State</th></tr></thead>
         <tbody>{result.registrations.map((r) => (
           <tr key={r.registrationId}><td><b>{r.name}</b></td><td className="mono" style={{ fontSize: "1.1rem" }}>{r.reference}</td><td>{MODE_LABEL[r.participationMode]}</td>
-            <td>{r.state}{r.holdsPass && <div className="xs muted">Pass held until photo permission is answered</div>}</td></tr>))}</tbody>
+            <td>{r.state}{r.campApproved && <div><span className="badge b-ok">Camp place confirmed</span></div>}
+              {r.holdsPass && <div className="xs muted">Pass held until photo permission is answered</div>}</td></tr>))}</tbody>
       </table></div>
       {result.emailMessage && <p className="sm muted">{result.emailMessage}</p>}
       <div className="row">
