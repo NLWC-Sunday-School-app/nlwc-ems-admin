@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ApiError, api } from "../lib/api";
-import { checkinTrend, dayLabel, type TrendBreakdown } from "../lib/checkin";
+import { CAMP_ROOMS, campRooms, checkinTrend, dayLabel, type TrendBreakdown } from "../lib/checkin";
 import { CAPABILITY_LABEL, MODE_LABEL, STAGES, STAGE_LABEL, formatDateRange, stageBadge } from "../lib/format";
 import { useSession } from "../lib/session";
 import type { AgeGenderCount, CheckinSummary, CheckinTrends, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
@@ -213,6 +213,7 @@ function CheckinPanel({ editionId }: { editionId: string }) {
           </div>
         </>
       )}
+      {trends.data && <CampRooms trends={trends.data} />}
       {trends.data && <CheckinTrend trends={trends.data} />}
     </>
   );
@@ -274,6 +275,79 @@ function CheckinTrend({ trends }: { trends: CheckinTrends }) {
           : "At camp counts campers who had arrived and not yet left by the end of each day; today's figure is right now."}
         {by === "Gender" ? " The gender split leaves out anyone with no gender on file." : ""}
       </p>
+    </div>
+  );
+}
+
+/** Who is in each camp room: four rooms a side, by age. "Now", or as it stood at the end of an earlier event day. */
+function CampRooms({ trends }: { trends: CheckinTrends }) {
+  const [at, setAt] = useState<"now" | string>("now");
+  const earlier = trends.days.filter((d) => d < trends.today);
+  const { sides, total, unplaced } = campRooms(trends.campers, at);
+  const max = Math.max(1, ...sides.flatMap((s) => s.rooms.map((r) => r.inRoom)));
+  const when = at === "now" ? "now" : `at the end of ${dayLabel(at)}`;
+  const sideName = (g: "Male" | "Female") => (g === "Male" ? "Boys' side (male)" : "Girls' side (female)");
+
+  return (
+    <div className="card" style={{ marginTop: "var(--space-4)" }}>
+      <div className="card-h row between" style={{ flexWrap: "wrap", gap: "var(--space-2)" }}>
+        <h3>Camp rooms</h3>
+        <div className="row" style={{ flexWrap: "wrap", gap: 6 }} role="group" aria-label="When">
+          <button className={`chip${at === "now" ? " on" : ""}`} aria-pressed={at === "now"} onClick={() => setAt("now")}>Now</button>
+          {earlier.map((d) => <button key={d} className={`chip${at === d ? " on" : ""}`} aria-pressed={at === d} onClick={() => setAt(d)}>End of {dayLabel(d)}</button>)}
+        </div>
+      </div>
+      <p className="sm muted" style={{ marginTop: 0 }}>
+        <b>{total.inRoom}</b> of {total.approved} approved campers in their rooms {when}. Rooms are by age at the event.
+      </p>
+
+      <div className="grid g2">
+        {sides.map((side) => {
+          const busiest = Math.max(...side.rooms.map((r) => r.inRoom));
+          return (
+            <div key={side.gender} className="kpi" style={{ padding: "var(--space-3)" }}>
+              <div className="row between" style={{ alignItems: "baseline" }}>
+                <b>{sideName(side.gender)}</b>
+                <span className="sm"><b>{side.total.inRoom}</b> <span className="muted">in rooms · {side.total.approved} approved</span></span>
+              </div>
+              <div className="tbl-wrap" style={{ marginTop: "var(--space-2)" }}><table>
+                <thead><tr><th>Room (ages)</th><th className="num">In room</th><th aria-hidden="true" style={{ width: "30%" }}></th>
+                  <th className="num">Approved</th><th className="num">Not arrived</th><th className="num">Left</th></tr></thead>
+                <tbody>
+                  {side.rooms.map((r, i) => (
+                    <tr key={r.key}>
+                      <td>Room {i + 1} <span className="muted">({r.label})</span>{busiest > 0 && r.inRoom === busiest && <> <span className="badge b-warn">Fullest</span></>}</td>
+                      <td className="num"><b>{r.inRoom}</b></td>
+                      <td aria-hidden="true"><div style={{ height: 10, borderRadius: 5, background: "var(--primary)", width: `${(r.inRoom / max) * 100}%`, minWidth: r.inRoom ? 4 : 0 }} /></td>
+                      <td className="num">{r.approved}</td><td className="num">{r.notArrived}</td><td className="num">{r.left}</td>
+                    </tr>))}
+                  <tr><td><b>Side total</b></td><td className="num"><b>{side.total.inRoom}</b></td><td></td>
+                    <td className="num"><b>{side.total.approved}</b></td><td className="num"><b>{side.total.notArrived}</b></td><td className="num"><b>{side.total.left}</b></td></tr>
+                </tbody>
+              </table></div>
+            </div>);
+        })}
+      </div>
+
+      <div className="tbl-wrap" style={{ marginTop: "var(--space-3)" }}><table>
+        <caption className="sm muted" style={{ textAlign: "left", captionSide: "top", paddingBottom: 6 }}>Boys and girls in each age room {when}</caption>
+        <thead><tr><th>Ages</th><th className="num">Male</th><th className="num">Female</th><th className="num">Total</th><th className="num">Approved</th></tr></thead>
+        <tbody>
+          {CAMP_ROOMS.map((room, i) => {
+            const [m, f] = sides.map((s) => s.rooms[i]);
+            return <tr key={room.key}><td>{room.label}</td><td className="num">{m.inRoom}</td><td className="num">{f.inRoom}</td>
+              <td className="num"><b>{m.inRoom + f.inRoom}</b></td><td className="num">{m.approved + f.approved}</td></tr>;
+          })}
+          <tr><td><b>All rooms</b></td>{sides.map((s) => <td key={s.gender} className="num"><b>{s.total.inRoom}</b></td>)}
+            <td className="num"><b>{total.inRoom}</b></td><td className="num"><b>{total.approved}</b></td></tr>
+        </tbody>
+      </table></div>
+
+      {unplaced.approved > 0 && (
+        <div className="alert warn" role="status" style={{ marginTop: "var(--space-3)" }}>
+          <div>{unplaced.approved} approved {unplaced.approved === 1 ? "camper has" : "campers have"} no gender or date of birth on file, so they are in no room
+            ({unplaced.inRoom} at camp {when}). Add the missing details from People to place them.</div>
+        </div>)}
     </div>
   );
 }

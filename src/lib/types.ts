@@ -277,7 +277,9 @@ export type CheckinChild = {
 export type CustodyActionResult = { child: CheckinRow; emailMessage: string | null };
 /** One walk-in day or camp stay, without names: the dashboard's check-in trends. */
 export type CheckinTrendRow = { mode: "Day" | "Camp"; day: string; leftOn: string | null; latePickup: boolean; gender: Gender | null; age: number | null; ageBand: string | null };
-export type CheckinTrends = { today: string; days: string[]; rows: CheckinTrendRow[] };
+/** An approved camper, without a name: arrival and departure as local days. */
+export type CamperPlace = { gender: Gender | null; age: number | null; arrivedOn: string | null; leftOn: string | null };
+export type CheckinTrends = { today: string; days: string[]; rows: CheckinTrendRow[]; campers: CamperPlace[] };
 
 export type CheckinSummary = {
   day: string; today: string;

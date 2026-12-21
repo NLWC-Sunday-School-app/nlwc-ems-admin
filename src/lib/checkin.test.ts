@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCheckOut, checkinTrend, clockTime, dayLabel, nextAction, statusLabel } from "./checkin";
-import type { CheckinTrendRow } from "./types";
+import { buildCheckOut, campRooms, checkinTrend, clockTime, dayLabel, nextAction, statusLabel } from "./checkin";
+import type { CamperPlace, CheckinTrendRow } from "./types";
 import type { CheckinRow } from "./types";
 
 const row = (p: Partial<CheckinRow> = {}): CheckinRow => ({
@@ -46,7 +46,7 @@ describe("check-in", () => {
 describe("check-in trends", () => {
   const t = (p: Partial<CheckinTrendRow>): CheckinTrendRow => ({ mode: "Day", day: "2026-12-21", leftOn: null, latePickup: false, gender: "Male", age: 8, ageBand: "3-9", ...p });
   const trends = {
-    today: "2026-12-22", days: ["2026-12-21", "2026-12-22", "2026-12-23"],
+    today: "2026-12-22", days: ["2026-12-21", "2026-12-22", "2026-12-23"], campers: [],
     rows: [
       t({ leftOn: "2026-12-21" }), t({ gender: "Female", latePickup: true }), t({ day: "2026-12-22", age: 12, ageBand: "10-16" }), t({ day: "2026-12-22", gender: null }),
       t({ mode: "Camp", age: 13, ageBand: "10-16" }), t({ mode: "Camp", gender: "Female", leftOn: "2026-12-22" }), t({ mode: "Camp", day: "2026-12-22" }),
@@ -66,5 +66,28 @@ describe("check-in trends", () => {
     expect(groups.map((g) => g.label)).toEqual(["3 to 9", "10 to 16"]);
     expect(lines.slice(0, 2).map((l) => [l.main, l.arrived, l.left, l.groups["10-16"]])).toEqual([[2, 2, 0, 1], [2, 1, 1, 1]]);
     expect(total).toMatchObject({ main: 2, arrived: 3, left: 1 });
+  });
+});
+
+describe("camp rooms", () => {
+  const c = (p: Partial<CamperPlace>): CamperPlace => ({ gender: "Male", age: 12, arrivedOn: "2026-12-21", leftOn: null, ...p });
+  const campers = [
+    c({ age: 9 }), c({ age: 11, arrivedOn: null }), c({ age: 13 }), c({ age: 17, leftOn: "2026-12-22" }), c({ age: 16, arrivedOn: "2026-12-22" }),
+    c({ gender: "Female", age: 14 }), c({ gender: "Female", age: 15, arrivedOn: null }), c({ gender: null }),
+  ];
+
+  it("puts each camper in a room by side and age, counting who is in it now", () => {
+    const { sides, total, unplaced } = campRooms(campers, "now");
+    const male = sides.find((s) => s.gender === "Male")!;
+    expect(male.rooms.map((r) => [r.label, r.inRoom, r.approved, r.notArrived, r.left])).toEqual([
+      ["11 and under", 1, 2, 1, 0], ["12 to 13", 1, 1, 0, 0], ["14 to 15", 0, 0, 0, 0], ["16 and over", 1, 2, 0, 1]]);
+    expect(sides.find((s) => s.gender === "Female")!.rooms[2]).toMatchObject({ inRoom: 1, approved: 2, notArrived: 1 });
+    expect(total).toMatchObject({ inRoom: 4, approved: 7 });
+    expect(unplaced).toEqual({ approved: 1, inRoom: 1 });
+  });
+
+  it("counts the rooms as they were at the end of an earlier day", () => {
+    const male = campRooms(campers, "2026-12-21").sides[0];
+    expect(male.rooms.map((r) => r.inRoom)).toEqual([1, 1, 0, 1]);
   });
 });
