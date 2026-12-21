@@ -29,13 +29,16 @@ export function CampReviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [page, setPage] = useState(0);
+  const [text, setText] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => { const t = setTimeout(() => { setSearch(text.trim()); setPage(0); }, 300); return () => clearTimeout(t); }, [text]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [resending, setResending] = useState<CampQueueItem[] | null>(null);
   useEffect(() => { setPage(0); setNotice(null); setSelected(new Map()); }, [editionId]);
 
   const q = useQuery({
-    queryKey: ["camp", editionId, page], enabled: !!editionId && can("registrations:view"),
-    queryFn: () => api.get<CampQueue>("admin/camp", { editionId, page, max: PAGE }),
+    queryKey: ["camp", editionId, page, search], enabled: !!editionId && can("registrations:view"),
+    queryFn: () => api.get<CampQueue>("admin/camp", { editionId, page, max: PAGE, q: search || undefined }),
     placeholderData: (prev) => prev,
   });
 
@@ -130,6 +133,10 @@ export function CampReviewPage() {
     <section>
       {head}
       <p className="muted sm" style={{ marginBottom: "var(--space-3)" }}>{edition?.name}</p>
+      <div className="field" style={{ maxWidth: 420, marginBottom: "var(--space-4)" }}>
+        <label htmlFor="camp-q">Search</label>
+        <input id="camp-q" className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Camper or parent's name, or reference" />
+      </div>
       {notice && <div className="alert info" role="status" style={{ marginBottom: "var(--space-4)" }}><div>
         <b>{notice.headline}</b>
         {notice.lines.length > 0 && <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "1.1rem" }}>{notice.lines.map((l) => <li key={l}>{l}</li>)}</ul>}
@@ -140,7 +147,9 @@ export function CampReviewPage() {
             ? <div className="alert warn" style={{ marginBottom: "var(--space-4)" }}><div><b>Camp capacity is not set.</b>You can waitlist or decline, but approvals stay off until capacity is set under Event editions.</div></div>
             : <div className="alert info" style={{ marginBottom: "var(--space-4)" }}><div><b>{data.approved} of {data.capacity} places approved.</b>{full ? " Camp is full: new requests can only be waitlisted or declined." : ` ${data.capacity - data.approved} left.`}</div></div>}
           {bulkBar}
-          {data.count === 0 ? <Empty title="No camp requests">Nobody has asked for camp in this edition yet.</Empty> : (
+          {data.count === 0 ? (search
+            ? <Empty title="No camper matches">Check the spelling, or search by the parent’s name or the reference.</Empty>
+            : <Empty title="No camp requests">Nobody has asked for camp in this edition yet.</Empty>) : (
             <div className="card flush tbl-wrap"><table>
               <thead><tr>{canDecide && <th style={{ width: 32 }}><input type="checkbox" aria-label="Select everyone on this page" checked={pageAllSelected}
                 ref={(el) => { if (el) el.indeterminate = !pageAllSelected && pageSomeSelected; }} onChange={(e) => toggle(pageRows, e.target.checked)} /></th>}<th className="num">S/N</th><th>Applicant</th><th>Age</th><th>Parent consent</th><th>Welfare flags</th><th>Decision</th>{canDecide && <th>Decide</th>}</tr></thead>
