@@ -356,6 +356,10 @@ function CampRooms({ trends, editionId }: { trends: CheckinTrends; editionId: st
   );
 }
 
+/** "Mon 21 Dec, 8:42am" in the browser's time, like the gate's clock times. */
+const stamp = (iso: string | null) => iso
+  ? `${new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${clockTime(iso)}` : "";
+
 const OCCUPANT_STATUS: Record<"InRoom" | "NotArrived" | "Left", { label: string; badge: string }> = {
   InRoom: { label: "In room", badge: "b-ok" }, NotArrived: { label: "Not arrived", badge: "b-neutral" }, Left: { label: "Left camp", badge: "b-info" },
 };
@@ -419,8 +423,8 @@ function RoomOccupants({ editionId, gender, room, at, onClose }: { editionId: st
               <tr key={r.registrationId}>
                 <td className="num muted">{i + 1}</td><td><b>{r.name}</b></td><td className="mono">{r.reference}</td><td className="num">{r.age ?? ""}</td>
                 <td><span className={`badge ${OCCUPANT_STATUS[r.status].badge}`}>{OCCUPANT_STATUS[r.status].label}</span></td>
-                <td className="sm">{r.checkedInAt ? `${dayLabel(r.checkedInAt.slice(0, 10))}, ${clockTime(r.checkedInAt)}` : ""}</td>
-                <td className="sm">{r.checkedOutAt ? `${dayLabel(r.checkedOutAt.slice(0, 10))}, ${clockTime(r.checkedOutAt)}` : ""}</td>
+                <td className="sm">{stamp(r.checkedInAt)}</td>
+                <td className="sm">{stamp(r.checkedOutAt)}</td>
                 <td>{r.parentName ?? ""}</td>
                 {flags && <td>{r.hasHealthFlags ? <span className="badge b-warn">⚑ Flag</span> : ""}</td>}
               </tr>))}</tbody>
