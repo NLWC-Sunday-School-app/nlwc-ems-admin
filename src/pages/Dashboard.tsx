@@ -1,12 +1,12 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ApiError, api } from "../lib/api";
-import { CAMP_ROOMS, campRooms, checkinTrend, dayLabel, type TrendBreakdown } from "../lib/checkin";
+import { ApiError, api, download } from "../lib/api";
+import { CAMP_ROOMS, campRooms, checkinTrend, clockTime, dayLabel, type TrendBreakdown } from "../lib/checkin";
 import { CAPABILITY_LABEL, MODE_LABEL, STAGES, STAGE_LABEL, formatDateRange, stageBadge } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { AgeGenderCount, CheckinSummary, CheckinTrends, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
-import { Empty, Forbidden } from "../components/ui";
+import type { AgeGenderCount, CampRoomList, CheckinSummary, CheckinTrends, Edition, ParticipationMode, RegistrationState, StaffDashboard } from "../lib/types";
+import { Empty, ErrorAlert, Forbidden, Loading, ReasonDialog } from "../components/ui";
 
 const COUNTED: { state: RegistrationState; label: string; hint: string }[] = [
   { state: "Draft", label: "Drafts", hint: "Started, not submitted" },
@@ -213,7 +213,7 @@ function CheckinPanel({ editionId }: { editionId: string }) {
           </div>
         </>
       )}
-      {trends.data && <CampRooms trends={trends.data} />}
+      {trends.data && <CampRooms trends={trends.data} editionId={editionId} />}
       {trends.data && <CheckinTrend trends={trends.data} />}
     </>
   );
@@ -280,8 +280,9 @@ function CheckinTrend({ trends }: { trends: CheckinTrends }) {
 }
 
 /** Who is in each camp room: four rooms a side, by age. "Now", or as it stood at the end of an earlier event day. */
-function CampRooms({ trends }: { trends: CheckinTrends }) {
+function CampRooms({ trends, editionId }: { trends: CheckinTrends; editionId: string }) {
   const [at, setAt] = useState<"now" | string>("now");
+  const [open, setOpen] = useState<{ gender: "Male" | "Female"; room: number } | null>(null);
   const earlier = trends.days.filter((d) => d < trends.today);
   const { sides, total, unplaced } = campRooms(trends.campers, at);
   const max = Math.max(1, ...sides.flatMap((s) => s.rooms.map((r) => r.inRoom)));
@@ -312,17 +313,19 @@ function CampRooms({ trends }: { trends: CheckinTrends }) {
               </div>
               <div className="tbl-wrap" style={{ marginTop: "var(--space-2)" }}><table>
                 <thead><tr><th>Room (ages)</th><th className="num">In room</th><th aria-hidden="true" style={{ width: "30%" }}></th>
-                  <th className="num">Approved</th><th className="num">Not arrived</th><th className="num">Left</th></tr></thead>
+                  <th className="num">Approved</th><th className="num">Not arrived</th><th className="num">Left</th><th aria-label="Occupants"></th></tr></thead>
                 <tbody>
                   {side.rooms.map((r, i) => (
-                    <tr key={r.key}>
+                    <tr key={r.room}>
                       <td>Room {i + 1} <span className="muted">({r.label})</span>{busiest > 0 && r.inRoom === busiest && <> <span className="badge b-warn">Fullest</span></>}</td>
                       <td className="num"><b>{r.inRoom}</b></td>
                       <td aria-hidden="true"><div style={{ height: 10, borderRadius: 5, background: "var(--primary)", width: `${(r.inRoom / max) * 100}%`, minWidth: r.inRoom ? 4 : 0 }} /></td>
                       <td className="num">{r.approved}</td><td className="num">{r.notArrived}</td><td className="num">{r.left}</td>
+                      <td><button className="btn btn-secondary btn-sm" disabled={r.approved === 0} onClick={() => setOpen({ gender: side.gender, room: r.room })}
+                        aria-label={`View occupants of ${side.gender === "Male" ? "boys'" : "girls'"} room ${r.room}`}>View</button></td>
                     </tr>))}
                   <tr><td><b>Side total</b></td><td className="num"><b>{side.total.inRoom}</b></td><td></td>
-                    <td className="num"><b>{side.total.approved}</b></td><td className="num"><b>{side.total.notArrived}</b></td><td className="num"><b>{side.total.left}</b></td></tr>
+                    <td className="num"><b>{side.total.approved}</b></td><td className="num"><b>{side.total.notArrived}</b></td><td className="num"><b>{side.total.left}</b></td><td></td></tr>
                 </tbody>
               </table></div>
             </div>);
@@ -335,7 +338,7 @@ function CampRooms({ trends }: { trends: CheckinTrends }) {
         <tbody>
           {CAMP_ROOMS.map((room, i) => {
             const [m, f] = sides.map((s) => s.rooms[i]);
-            return <tr key={room.key}><td>{room.label}</td><td className="num">{m.inRoom}</td><td className="num">{f.inRoom}</td>
+            return <tr key={room.room}><td>{room.label}</td><td className="num">{m.inRoom}</td><td className="num">{f.inRoom}</td>
               <td className="num"><b>{m.inRoom + f.inRoom}</b></td><td className="num">{m.approved + f.approved}</td></tr>;
           })}
           <tr><td><b>All rooms</b></td>{sides.map((s) => <td key={s.gender} className="num"><b>{s.total.inRoom}</b></td>)}
@@ -348,6 +351,88 @@ function CampRooms({ trends }: { trends: CheckinTrends }) {
           <div>{unplaced.approved} approved {unplaced.approved === 1 ? "camper has" : "campers have"} no gender or date of birth on file, so they are in no room
             ({unplaced.inRoom} at camp {when}). Add the missing details from People to place them.</div>
         </div>)}
+      {open && <RoomOccupants editionId={editionId} gender={open.gender} room={open.room} at={at} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+const OCCUPANT_STATUS: Record<"InRoom" | "NotArrived" | "Left", { label: string; badge: string }> = {
+  InRoom: { label: "In room", badge: "b-ok" }, NotArrived: { label: "Not arrived", badge: "b-neutral" }, Left: { label: "Left camp", badge: "b-info" },
+};
+
+/** The campers of one room in a modal: who is in it (or everyone it is for), searchable, and exportable as an audited CSV. */
+function RoomOccupants({ editionId, gender, room, at, onClose }: { editionId: string; gender: "Male" | "Female"; room: number; at: "now" | string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal?.(); }, []);
+  const day = at === "now" ? null : at;
+  const list = useQuery({
+    queryKey: ["camp-room", editionId, gender, room, day],
+    queryFn: () => api.get<CampRoomList>("admin/checkin/rooms", { editionId, gender, room, at: day }),
+  });
+  const [show, setShow] = useState<"InRoom" | "All">("InRoom");
+  const [text, setText] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+
+  const rows = list.data?.rows ?? [];
+  const inRoom = rows.filter((r) => r.status === "InRoom").length;
+  const needle = text.trim().toLowerCase();
+  const shown = rows.filter((r) => (show === "All" || r.status === "InRoom")
+    && (!needle || `${r.name} ${r.reference} ${r.parentName ?? ""}`.toLowerCase().includes(needle)));
+  const flags = rows.some((r) => r.hasHealthFlags !== null);
+  const roomName = `${gender === "Male" ? "Boys'" : "Girls'"} room ${room} (${CAMP_ROOMS[room - 1].label})`;
+  const when = day ? `at the end of ${dayLabel(day)}` : "now";
+
+  const exportCsv = async (reason: string) => {
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      await download("admin/checkin/rooms/export", { editionId, gender, room, at: day, inRoomOnly: show === "InRoom", reason });
+      setExporting(false);
+    } catch (e) { setExportError(e); }
+    finally { setExportBusy(false); }
+  };
+
+  return (
+    <dialog ref={ref} className="dlg" style={{ width: "min(1040px, calc(100% - 32px))" }} aria-labelledby="room-occupants-title"
+      onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <div style={{ display: "grid", gap: "var(--space-3)" }}>
+        <div className="row between" style={{ alignItems: "baseline", flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <h2 id="room-occupants-title" style={{ margin: 0 }}>{roomName}</h2>
+          <span className="sm muted">{list.data ? <><b>{inRoom}</b> in the room {when} · {rows.length} approved</> : null}</span>
+        </div>
+        <div className="row between" style={{ flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <div className="seg" role="group" aria-label="Show">
+            <button className={show === "InRoom" ? "on" : ""} aria-pressed={show === "InRoom"} onClick={() => setShow("InRoom")}>In the room ({inRoom})</button>
+            <button className={show === "All" ? "on" : ""} aria-pressed={show === "All"} onClick={() => setShow("All")}>Everyone for this room ({rows.length})</button>
+          </div>
+          <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, reference or parent" aria-label="Search this room"
+            value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
+        <ErrorAlert error={list.error} />
+        {list.isLoading && <Loading what="Loading the room" />}
+        {list.data && (shown.length === 0 ? <Empty title={needle ? "Nobody matches" : show === "InRoom" ? `Nobody is in this room ${when}` : "No campers for this room"} /> : (
+          <div className="tbl-wrap" style={{ maxHeight: "60vh", overflow: "auto" }}><table>
+            <thead><tr><th className="num">#</th><th>Name</th><th>Reference</th><th className="num">Age</th><th>Status</th><th>Arrived</th><th>Left</th><th>Parent or guardian</th>{flags && <th>Health</th>}</tr></thead>
+            <tbody>{shown.map((r, i) => (
+              <tr key={r.registrationId}>
+                <td className="num muted">{i + 1}</td><td><b>{r.name}</b></td><td className="mono">{r.reference}</td><td className="num">{r.age ?? ""}</td>
+                <td><span className={`badge ${OCCUPANT_STATUS[r.status].badge}`}>{OCCUPANT_STATUS[r.status].label}</span></td>
+                <td className="sm">{r.checkedInAt ? `${dayLabel(r.checkedInAt.slice(0, 10))}, ${clockTime(r.checkedInAt)}` : ""}</td>
+                <td className="sm">{r.checkedOutAt ? `${dayLabel(r.checkedOutAt.slice(0, 10))}, ${clockTime(r.checkedOutAt)}` : ""}</td>
+                <td>{r.parentName ?? ""}</td>
+                {flags && <td>{r.hasHealthFlags ? <span className="badge b-warn">⚑ Flag</span> : ""}</td>}
+              </tr>))}</tbody>
+          </table></div>))}
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <button className="btn btn-secondary" onClick={() => { setExportError(null); setExporting(true); }} disabled={!list.data || (show === "InRoom" ? inRoom === 0 : rows.length === 0)}>Export CSV…</button>
+          <button className="btn btn-primary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+      <ReasonDialog open={exporting} title={`Export ${roomName}`} confirmLabel="Download CSV" busy={exportBusy} error={exportError}
+        onCancel={() => setExporting(false)} onConfirm={(r) => void exportCsv(r)}
+        description={<>Downloads {show === "InRoom" ? `the ${inRoom} ${inRoom === 1 ? "camper" : "campers"} in the room ${when}` : `all ${rows.length} campers for this room, with where each one is ${when}`}, including names and parents' names. The export is recorded in the audit log.</>} />
+    </dialog>
   );
 }

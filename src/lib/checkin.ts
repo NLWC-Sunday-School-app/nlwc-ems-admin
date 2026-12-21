@@ -110,13 +110,10 @@ export function checkinTrend(t: CheckinTrends, mode: "Day" | "Camp", by: TrendBr
   return { groups, lines, total };
 }
 
-/** The camp's rooms: four on each side (male and female), by age at the event. The youngest room takes anyone 11 or under
- *  (the age allowance lets in 9-year-olds) and the oldest anyone 16 or over. */
-export const CAMP_ROOMS: { key: string; label: string; min: number; max: number }[] = [
-  { key: "to11", label: "11 and under", min: 0, max: 11 },
-  { key: "12-13", label: "12 to 13", min: 12, max: 13 },
-  { key: "14-15", label: "14 to 15", min: 14, max: 15 },
-  { key: "16up", label: "16 and over", min: 16, max: 99 },
+/** The camp's rooms: four on each side (male and female), by age at the event. The API places each camper (CustodyRules.CampRooms);
+ *  these are the names. */
+export const CAMP_ROOMS: { room: number; label: string }[] = [
+  { room: 1, label: "11 and under" }, { room: 2, label: "12 to 13" }, { room: 3, label: "14 to 15" }, { room: 4, label: "16 and over" },
 ];
 export const CAMP_SIDES = ["Male", "Female"] as const;
 
@@ -139,15 +136,14 @@ export function campRooms(campers: CamperPlace[], at: "now" | string) {
     inRoom: list.filter(inCamp).length, approved: list.length,
     notArrived: list.filter((c) => c.arrivedOn === null).length, left: list.filter((c) => c.leftOn !== null).length,
   });
-  const roomOf = (age: number) => CAMP_ROOMS.find((r) => age >= r.min && age <= r.max)!;
-  const placed = campers.filter((c) => c.gender !== null && c.age !== null);
+  const placed = campers.filter((c) => c.gender !== null && c.room !== null);
   const sides = CAMP_SIDES.map((gender) => {
     const mine = placed.filter((c) => c.gender === gender);
     return {
       gender, total: count(mine),
-      rooms: CAMP_ROOMS.map((room) => ({ ...room, ...count(mine.filter((c) => roomOf(c.age!).key === room.key)) })),
+      rooms: CAMP_ROOMS.map((room) => ({ ...room, ...count(mine.filter((c) => c.room === room.room)) })),
     };
   });
-  const unplaced = campers.filter((c) => c.gender === null || c.age === null);
+  const unplaced = campers.filter((c) => c.gender === null || c.room === null);
   return { sides, total: count(placed), unplaced: { approved: unplaced.length, inRoom: unplaced.filter(inCamp).length } };
 }

@@ -70,7 +70,8 @@ describe("check-in trends", () => {
 });
 
 describe("camp rooms", () => {
-  const c = (p: Partial<CamperPlace>): CamperPlace => ({ gender: "Male", age: 12, arrivedOn: "2026-12-21", leftOn: null, ...p });
+  const roomFor = (age: number) => (age <= 11 ? 1 : age <= 13 ? 2 : age <= 15 ? 3 : 4);
+  const c = (p: Partial<CamperPlace>): CamperPlace => { const x = { gender: "Male" as const, age: 12, arrivedOn: "2026-12-21", leftOn: null, ...p }; return { room: roomFor(x.age!), ...x }; };
   const campers = [
     c({ age: 9 }), c({ age: 11, arrivedOn: null }), c({ age: 13 }), c({ age: 17, leftOn: "2026-12-22" }), c({ age: 16, arrivedOn: "2026-12-22" }),
     c({ gender: "Female", age: 14 }), c({ gender: "Female", age: 15, arrivedOn: null }), c({ gender: null }),
