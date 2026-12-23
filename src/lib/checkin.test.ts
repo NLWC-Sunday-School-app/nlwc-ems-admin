@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCheckOut, campRooms, checkinTrend, clockTime, dayLabel, nextAction, statusLabel } from "./checkin";
+import { buildCheckOut, campRooms, checkinTrend, clockTime, dayLabel, filterOnSite, nextAction, statusLabel } from "./checkin";
 import type { CamperPlace, CheckinTrendRow } from "./types";
 import type { CheckinRow } from "./types";
 
@@ -9,6 +9,20 @@ const row = (p: Partial<CheckinRow> = {}): CheckinRow => ({
 });
 
 describe("check-in", () => {
+  it("filters the not-yet-collected list by type, status and name or reference", () => {
+    const rows = [
+      row({ registrationId: "a", name: "Tobi Egwu", reference: "BB26-0001-A1", status: "CheckedIn" }),
+      row({ registrationId: "b", name: "Ada Obi", reference: "BB26-0002-B2", participationMode: "Camp", status: "CheckedIn" }),
+      row({ registrationId: "c", name: "Kemi Ade", reference: "BB26-0003-C3", status: "LatePickup" }),
+    ];
+    const ids = (f: Partial<Parameters<typeof filterOnSite>[1]>) => filterOnSite(rows, { q: "", mode: "All", status: "All", ...f }).map((r) => r.registrationId);
+    expect(ids({})).toEqual(["a", "b", "c"]);
+    expect(ids({ mode: "Camp" })).toEqual(["b"]);
+    expect(ids({ mode: "Day", status: "LatePickup" })).toEqual(["c"]);
+    expect(ids({ q: "  egwu " })).toEqual(["a"]);
+    expect(ids({ q: "bb26-0002" })).toEqual(["b"]);
+  });
+
   it("names a camper's status as camp, not as a day", () => {
     expect(statusLabel("Camp", "CheckedIn")).toBe("At camp");
     expect(statusLabel("Camp", "CheckedOut")).toBe("Left camp");

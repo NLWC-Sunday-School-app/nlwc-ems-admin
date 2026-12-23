@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { SOURCE_LABEL, STATUS_BADGE, buildCheckOut, clockTime, dayLabel, nextAction, statusLabel, type CheckOutChoice } from "../lib/checkin";
+import { api, download } from "../lib/api";
+import { SOURCE_LABEL, STATUS_BADGE, buildCheckOut, clockTime, dayLabel, filterOnSite, nextAction, statusLabel, type CheckOutChoice, type OnSiteFilter } from "../lib/checkin";
 import { useSession } from "../lib/session";
 import type { CheckinChild, CheckinRoster, CheckinRow, CheckinSummary, CustodyActionResult } from "../lib/types";
 import { Empty, ErrorAlert, Forbidden, Loading, ReasonDialog } from "../components/ui";
@@ -262,6 +262,66 @@ function Undo({ row, day, today, onDone }: { row: CheckinRow; day: string; today
   );
 }
 
+const NO_FILTER: OnSiteFilter = { q: "", mode: "All", status: "All" };
+
+/** Children still inside: filter by type, status, name or reference, and export what the filter shows (audited, with a reason). */
+function NotYetCollected({ editionId, day, rows }: { editionId: string; day: string; rows: CheckinRow[] }) {
+  const [f, setF] = useState<OnSiteFilter>(NO_FILTER);
+  const [exporting, setExporting] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+  const shown = filterOnSite(rows, f);
+  const filtered = f.q.trim() !== "" || f.mode !== "All" || f.status !== "All";
+  const lateCount = rows.filter((x) => x.status === "LatePickup").length;
+
+  const exportCsv = async (reason: string) => {
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      await download("admin/checkin/onsite/export", {
+        editionId, day, reason, q: f.q.trim(), mode: f.mode === "All" ? undefined : f.mode, status: f.status === "All" ? undefined : f.status,
+      });
+      setExporting(false);
+    } catch (e) { setExportError(e); }
+    finally { setExportBusy(false); }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-h row between" style={{ flexWrap: "wrap", gap: "var(--space-2)" }}>
+        <h3>Not yet collected ({filtered ? `${shown.length} of ${rows.length}` : rows.length})</h3>
+        <button className="btn btn-secondary" disabled={shown.length === 0} onClick={() => { setExportError(null); setExporting(true); }}>Export CSV…</button>
+      </div>
+      <div className="row" style={{ flexWrap: "wrap", gap: "var(--space-2)", marginBottom: "var(--space-3)" }}>
+        <input className="input" type="search" style={{ maxWidth: 280 }} placeholder="Name or reference" aria-label="Search not yet collected"
+          value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+        <div className="row" role="group" aria-label="Type">
+          {(["All", "Day", "Camp"] as const).map((m) => (
+            <button key={m} className={`btn btn-sm ${f.mode === m ? "btn-primary" : "btn-secondary"}`} aria-pressed={f.mode === m} onClick={() => setF({ ...f, mode: m })}>
+              {m === "All" ? "All types" : m === "Day" ? "Walk-in" : "Camp"}</button>))}
+        </div>
+        <label className="sr" htmlFor="onsite-status">Status</label>
+        <select id="onsite-status" className="select" style={{ maxWidth: 220 }} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as OnSiteFilter["status"] })}>
+          <option value="All">All statuses</option>
+          <option value="CheckedIn">Checked in / at camp</option>
+          <option value="LatePickup">Late pick-up ({lateCount})</option>
+        </select>
+        {filtered && <button className="btn btn-sm btn-secondary" onClick={() => setF(NO_FILTER)}>Clear</button>}
+      </div>
+      {shown.length === 0 ? <Empty title={rows.length === 0 ? "Nobody on site" : "Nobody matches these filters"} /> : (
+        <div className="tbl-wrap"><table>
+          <thead><tr><th className="num">#</th><th>Child</th><th>Reference</th><th>Type</th><th>Status</th><th>In since</th></tr></thead>
+          <tbody>{shown.map((x, i) => (
+            <tr key={x.registrationId}><td className="num muted">{i + 1}</td><td><b>{x.name}</b></td><td className="mono">{x.reference}</td><td>{x.participationMode === "Camp" ? "Camp" : "Walk-in"}</td>
+              <td><span className={`badge ${STATUS_BADGE[x.status]}`}>{statusLabel(x.participationMode, x.status)}</span></td><td>{clockTime(x.checkedInAt)}</td></tr>))}</tbody>
+        </table></div>)}
+      <ReasonDialog open={exporting} title="Export not yet collected" confirmLabel="Download CSV" busy={exportBusy} error={exportError}
+        onCancel={() => setExporting(false)} onConfirm={(r) => void exportCsv(r)}
+        description={<>Downloads the {shown.length} {shown.length === 1 ? "child" : "children"} shown{filtered ? " with these filters" : ""} for {dayLabel(day)}, including names and references. The export is recorded in the audit log.</>} />
+    </div>
+  );
+}
+
 function Summary({ editionId, day, onDay }: { editionId: string; day: string | null; onDay: (d: string) => void }) {
   const summary = useQuery({
     queryKey: ["checkin-summary", editionId, day],
@@ -298,16 +358,7 @@ function Summary({ editionId, day, onDay }: { editionId: string; day: string | n
             {kpi("At camp", s.camp.onSite)}
             {kpi("Left camp", s.camp.departed)}
           </div>
-          <div className="card">
-            <div className="card-h row between"><h3>Not yet collected ({s.onSite.length})</h3></div>
-            {s.onSite.length === 0 ? <Empty title="Nobody on site" /> : (
-              <div className="tbl-wrap"><table>
-                <thead><tr><th>Child</th><th>Reference</th><th>Type</th><th>Status</th><th>In since</th></tr></thead>
-                <tbody>{s.onSite.map((x) => (
-                  <tr key={x.registrationId}><td><b>{x.name}</b></td><td className="mono">{x.reference}</td><td>{x.participationMode === "Camp" ? "Camp" : "Walk-in"}</td>
-                    <td><span className={`badge ${STATUS_BADGE[x.status]}`}>{statusLabel(x.participationMode, x.status)}</span></td><td>{clockTime(x.checkedInAt)}</td></tr>))}</tbody>
-              </table></div>)}
-          </div>
+          <NotYetCollected editionId={editionId} day={s.day} rows={s.onSite} />
         </>)}
       {r && (
         <div className="card">

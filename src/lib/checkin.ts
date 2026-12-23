@@ -147,3 +147,12 @@ export function campRooms(campers: CamperPlace[], at: "now" | string) {
   const unplaced = campers.filter((c) => c.gender === null || c.room === null);
   return { sides, total: count(placed), unplaced: { approved: unplaced.length, inRoom: unplaced.filter(inCamp).length } };
 }
+
+export type OnSiteFilter = { q: string; mode: "All" | "Day" | "Camp"; status: "All" | "CheckedIn" | "LatePickup" };
+
+/** The "not yet collected" filters: type, status, and text in the name or reference (case ignored). The API's export applies the same. */
+export function filterOnSite(rows: CheckinRow[], f: OnSiteFilter): CheckinRow[] {
+  const needle = f.q.trim().toLowerCase();
+  return rows.filter((r) => (f.mode === "All" || r.participationMode === f.mode) && (f.status === "All" || r.status === f.status)
+    && (!needle || r.name.toLowerCase().includes(needle) || r.reference.toLowerCase().includes(needle)));
+}
